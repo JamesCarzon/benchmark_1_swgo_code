@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Run outputs (dsbo workdirs, study databases, HDF5 records)
+files/
+runs/
+*.db
+*.h5
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
