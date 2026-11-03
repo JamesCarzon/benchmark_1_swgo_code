@@ -5,7 +5,8 @@ End-to-end optimization of the SWGO array layout with
 *Toward the End-To-End Optimization of the SWGO Array Layout* (arXiv:2310.01857).
 
 The problem setup, parameterization and figures of merit are written up in the
-companion paper repository, `swgo_dsbo_paper` (Appendix A describes this repo's layout).
+companion paper repository, `swgo_dsbo_paper` (Appendix B maps each component to dsbo).
+See [CHECKLIST.md](CHECKLIST.md) for the implementation plan.
 
 ## Setup
 
