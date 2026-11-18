@@ -34,6 +34,12 @@ Stages, in order:
 | `train` | `training.py` | datasets | `<set_name>.pth`, `training_loss.png` |
 | `eval` | `reco_true_plotsv2.py` | model | `true_reco_<set_name>.pt`, energy/core/theta/phi plots |
 | `optimize` | `optimization.py` | model, initial layout | checkpoint, layouts, utility history and plots |
+| (report) | `report.py` | model, runs, initial layouts | one-row-per-run summary figure and metrics JSON in `<results>/swgolo/report/<name>/` |
+
+`report.py` (run by `experiments/scripts/report_swgolo.sh`) compares each run's start
+(red) and final (green) layout on the same simulated showers: layout, distance from
+centre, pointing and energy error vs energy for gammas the array sees, and the score
+during optimization. It can be run while an optimization is still going.
 
 To run a script by hand, put `src/` on `PYTHONPATH`:
 
