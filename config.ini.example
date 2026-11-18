@@ -33,6 +33,10 @@ subdir = swgolo
 # Run sizes (defaults match SWGOLO script_version @ 35bc793).
 n_events = 200000
 n_validation = 20000
+# Processes used by inputs_labels.py to generate the datasets.
+n_workers = 16
+# Base random seed for dataset generation (each chunk of 1000 showers adds 1).
+seed = 0
 # Showers simulated per layout-optimization step.
 n_batch = 500
 # Optimization steps per invocation of optimization.py.

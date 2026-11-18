@@ -52,6 +52,8 @@ N_EVENTS = _sw.getint("n_events")
 N_VALIDATION = _sw.getint("n_validation")
 N_BATCH = _sw.getint("n_batch")
 STEPS_PER_CALL = _sw.getint("steps_per_call")
+N_WORKERS = _sw.getint("n_workers", fallback=1)
+SEED = _sw.getint("seed", fallback=0)
 
 
 def run_dir(set_name: str) -> Path:

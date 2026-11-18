@@ -41,4 +41,5 @@ To run a script by hand, put `src/` on `PYTHONPATH`:
 PYTHONPATH=src python script/swgolo/optimization.py --model_path <model.pth>
 ```
 
-At the default sizes on CPU, `data` takes about 2.6 h (about 43 ms per shower).
+At the default sizes, `data` takes about 20 min on 16 processes (`n_workers`; about 43 ms
+per shower per process). Datasets are reproducible from `seed`.
