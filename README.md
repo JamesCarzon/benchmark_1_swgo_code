@@ -1,12 +1,120 @@
 # swgo_dsbo
 
 End-to-end optimization of the SWGO array layout with
-[dsbo](https://github.com/tobiaskortus/dsbo), following Dorigo et al.,
-*Toward the End-To-End Optimization of the SWGO Array Layout* (arXiv:2310.01857).
+[dsbo](https://github.com/tobiaskortus/dsbo).
 
-The problem setup, parameterization and figures of merit are written up in the
-companion paper repository, `swgo_dsbo_paper` (Appendix B maps each component to dsbo).
-See [CHECKLIST.md](CHECKLIST.md) for the implementation plan.
+## Reference setup
+
+**The question.** When a very energetic particle from space hits the top of the
+atmosphere, it sets off a *shower*: a cascade of millions of smaller particles that rains
+down on the ground. SWGO is a field of detectors that catches some of these particles
+and works out what started the shower. We want to know **where to put the detectors**
+so that they learn as much as possible about each shower.
+
+Our reference for how everything works is the SWGOLO code (SWGOLO `script_version/`,
+commit `35bc793`), copied into `src/swgolo/` and `script/swgolo/`. The figures below are
+from Dorigo et al., [arXiv:2310.01857](https://arxiv.org/abs/2310.01857), unless they
+say otherwise.
+
+### 1. The shape of the data on the ground
+
+![Particles from one proton shower and one gamma shower, seen from above](docs/figures/footprint_100TeV.jpg)
+
+Each dot is one particle from a single shower landing on the ground, seen from above.
+Left: a shower started by a **proton** (an ordinary cosmic ray). Right: a shower started
+by a **gamma ray** (light). The gamma shower is tidier and has almost no muons (green).
+That difference is how the array tells the two apart.
+
+### 2. How many particles land, and how far out
+
+![Number of particles vs distance from the shower centre, for 20 energies](docs/figures/lateral_fit_gamma_em.png)
+
+Each small panel is one shower energy, from low (top left) to high (bottom right). The
+curve shows how many particles land per square metre at each distance from the centre
+of the shower. Lots land near the middle and very few land far away. Bigger showers make
+more particles everywhere. The black points come from detailed simulations. The red
+line is the simple recipe our code uses instead, with numbers stored in
+`Fit_Photon_10_pars.txt` and `Fit_Proton_2_pars.txt`. We only use showers that come in
+close to straight down (tilted at most 15°), which is the group shown here.
+
+### 3. What the array looks like from the sky
+
+![A single detector unit made of 19 tanks](docs/figures/macro_units.png)
+
+A detector *unit* is a cluster of water tanks. We use the 19-tank cluster (bottom
+left), about 17 m across, and treat it as one detector.
+
+![The two 90-unit layouts, seen from above](docs/figures/arrays_from_above.png)
+
+*Drawn from our own layout files.* There are **90 units**. Each red dot is one unit. Units
+may not sit closer than about 17 m. The blue box is where pretend showers land in our
+simulations. Left: the tidy rings the computer learns on. Right: the spread-out layout
+the optimizer starts from (`Layout_1000.txt`).
+
+### 4. Guessing what happened
+
+For every shower, each unit records how many particles it caught and when they arrived.
+A **guesser** (a neural network) reads those 90 recordings and guesses:
+
+- where the centre of the shower hit the ground,
+- how much energy it had,
+- which direction it came from,
+- whether it was a gamma ray or a proton.
+
+We teach the guesser on hundreds of thousands of pretend showers whose answers we know.
+
+### 5. How we score an array design
+
+We drop a batch of pretend showers on the array, let the guesser work, and add up three
+scores. Higher is better.
+
+| Score | The question it asks | How it is counted |
+|---|---|---|
+| **Seen** | How many showers did the array notice? | A shower counts as *seen* when at least 3 units each catch 5 or more particles. Seen = √(number of showers seen), adjusted for how much ground the pretend showers covered. |
+| **Energy** | How close is the energy guess? | Each seen shower adds 1 ÷ (energy miss² + a small number). A near-perfect guess adds a lot; a bad guess adds almost nothing. |
+| **Direction** | How close is the direction guess? | The same, using how far off the tilt guess is. |
+
+**Total score = Seen + Energy + Direction ÷ 100.**
+
+"Seen" is counted softly (a shower can be 80% seen), so the computer can tell which way
+to move each unit to raise the score.
+
+### 6. Improving the design
+
+The optimizer repeats a simple loop:
+
+1. Drop 500 pretend showers on the current layout and compute the total score.
+2. Work out, for every unit, which way to slide it to raise the score, and slide it a
+   little.
+3. Push apart any units that end up too close.
+4. Every 5 rounds, let the guesser practise on the new layout.
+
+### 7. What the results look like
+
+![The same 36-unit array at five moments during optimization, from three starts](docs/figures/layout_evolution_36.png)
+
+Each row is one run from a different starting layout, shown at five moments from left
+(start) to right (end). Red dots are the units. The light dots are the centres of
+showers the array noticed. The units spread out to catch more showers.
+
+![Final layouts and how much better they measure showers](docs/figures/results_330_three_utilities.png)
+
+One row per run. From left to right:
+
+1. where the units ended up;
+2. how far each unit is from the centre of the array;
+3. how far off the direction guesses are, at each energy;
+4. how far off the energy guesses are, at each energy.
+
+In the last three panels, red is the **starting** layout and blue is the **final**
+layout. Lower is better in the two right-hand panels, and the final layout wins at
+every energy. Our own report will follow this format.
+
+The companion paper repository, `swgo_dsbo_paper`, still describes the Dorigo et al.
+version of the problem.
+
+See [CHECKLIST.md](CHECKLIST.md) for the work plan, which moves simulation,
+training, optimization and surrogates onto GPUs.
 
 ## Setup
 
@@ -14,29 +122,47 @@ See [CHECKLIST.md](CHECKLIST.md) for the implementation plan.
 git clone --recurse-submodules git@github.com:JamesCarzon/swgo_dsbo.git
 cd swgo_dsbo
 python -m pip install -e external/dsbo
+cp config.ini.example config.ini
 ```
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init`.
+The SWGOLO pipeline needs Python 3.10+, PyTorch, NumPy, Matplotlib and Pandas.
 
-## External data (SWGOLO)
+## Configuration
 
-The shower-model parameter tables and benchmark layouts are read in place from a
-local SWGOLO checkout. They are not copied into this repo. Point `SWGOLO_ROOT` at it:
+All paths and run sizes come from `config.ini` at the repo root. It is git-ignored;
+`config.ini.example` is the committed template. Set `SWGO_DSBO_CONFIG` to use a
+different file. By default everything lives in the workspace `experiments/` directory:
+
+| Key | Default | Contents |
+|---|---|---|
+| `assets` | `experiments/assets` | read-only inputs: shower-parameterization tables and layouts (see its README) |
+| `data` | `experiments/data` | generated datasets |
+| `results` | `experiments/results` | models, checkpoints, layouts, plots |
+| `log` | `experiments/log` | stdout of every run (`<script>.log`) |
+| `err` | `experiments/err` | stderr of every run: warnings, errors, tracebacks (`<script>.err`) |
+
+Code in this repo reads only its own files and these directories, never `repos/`.
+
+## Running the SWGOLO pipeline
 
 ```sh
-export SWGOLO_ROOT=../../repos/SWGOLO   # default location in the workspace
+PYTHON=/path/to/python ../../experiments/scripts/run_swgolo.sh [data|train|eval|optimize ...]
 ```
 
-Files used: `Fit_Photon_10_pars.txt`, `Fit_Proton_2_pars.txt`,
-`Layouts/Layout_101..113.txt`, `Thisp_Parameters/`, `initial_layout.txt`.
+With no stages, it runs all four in order. See
+[script/swgolo/README.md](script/swgolo/README.md) for what each stage reads and writes.
 
-## Layout (planned)
+## Repository layout
 
 ```
-external/dsbo/   dsbo, git submodule
-swgo/physics/    pure-torch shower, detector, likelihood, inference, utility code
-swgo/modules/    dsbo Module wrappers
-configs/         run configurations (convergence_36, site_pampa_61, full_330, benchmarks)
-scripts/         run_optimization.py, evaluate_benchmarks.py
-tests/
+config.ini.example   template for config.ini (git-ignored)
+external/dsbo/       dsbo, git submodule; imported directly
+src/swgolo/          SWGOLO pipeline: config loader, simulator, network, utilities
+src/*.py             (planned) dsbo pieces for the SWGOLO problem: parameter space,
+                     modules, workflow, problem
+script/swgolo/       SWGOLO pipeline entry points
+script/dsbo/         (planned) scripts that run the SWGOLO problem with dsbo
 ```
+
+Scripts put `src/` on `PYTHONPATH`, so `swgolo` and the modules in `src/` import by name.

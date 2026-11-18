@@ -1,0 +1,37 @@
+# swgo_dsbo configuration template. Copy to config.ini (git-ignored) and edit:
+#
+#   cp config.ini.example config.ini
+#
+# Relative paths are resolved against the directory containing config.ini.
+# Override the file location with the SWGO_DSBO_CONFIG environment variable.
+# Values may reference others with ${section:key} (or ${key} within a section).
+
+[paths]
+# Workspace experiments directory (assets/, data/, results/, log/, err/, scripts/).
+experiments = ../../experiments
+# Read-only inputs: shower-parameterization tables and layout files.
+assets = ${experiments}/assets
+# Generated datasets (e.g. training/validation tensors).
+data = ${experiments}/data
+# Run outputs: models, checkpoints, layouts, utilities, plots.
+results = ${experiments}/results
+# Standard output of every script run.
+log = ${experiments}/log
+# Standard error of every script run: warnings, errors and tracebacks.
+err = ${experiments}/err
+
+[swgolo]
+# Assets, relative to ${paths:assets}.
+photon_fit = shower_parameterization/Fit_Photon_10_pars.txt
+proton_fit = shower_parameterization/Fit_Proton_2_pars.txt
+initial_layout = layouts/swgolo_nn/Layout_1000.txt
+# Output subdirectory under ${paths:data}, ${paths:results}, ${paths:log} and ${paths:err}.
+subdir = swgolo
+
+# Run sizes (defaults match SWGOLO script_version @ 35bc793).
+n_events = 200000
+n_validation = 20000
+# Showers simulated per layout-optimization step.
+n_batch = 500
+# Optimization steps per invocation of optimization.py.
+steps_per_call = 10

@@ -17,3 +17,6 @@ runs/
 .DS_Store
 .vscode/
 .idea/
+
+# Local configuration (copy from config.ini.example)
+config.ini
