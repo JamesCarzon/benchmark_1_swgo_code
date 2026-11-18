@@ -10,17 +10,20 @@ training code are unchanged; only I/O was changed:
 - Outputs go to `<data>/swgolo/` (datasets) and `<results>/swgolo/<set_name>/` (model,
   plots, `checkpoint.pth`, `layouts/Layout_<step>.txt`, `utility_<set_name>.txt`), never
   to the working directory.
-- `optimization.py` starts from `initial_layout` in `config.ini`, takes `n_batch` and
-  `steps_per_call` from it, and, when resuming from a checkpoint, continues from the last
-  saved layout. Upstream reloads the initial layout on every call, so each call restarted
-  the positions while keeping the optimizer state.
+- `optimization.py` takes `--run_name` (output folder; default: the model name) and
+  `--initial_layout` (default: `initial_layout` in `config.ini`, the ring layout), and
+  takes `n_batch` and `steps_per_call` from `config.ini`. When resuming from a
+  checkpoint it continues from the last saved layout. Upstream reloads the initial
+  layout on every call, so each call restarted the positions while keeping the
+  optimizer state.
 - Progress messages in `inputs_labels.py` report correct percentages for any sample size.
 
 ## Running
 
 ```sh
 PYTHON=~/miniconda3/envs/46_929/bin/python ../../experiments/scripts/run_swgolo.sh            # all stages
-PYTHON=... SET_NAME=myrun OPT_CALLS=5 ../../experiments/scripts/run_swgolo.sh optimize       # one stage
+PYTHON=... RUN_NAME=myrun LAYOUT=<layout.txt> OPT_CALLS=5 ../../experiments/scripts/run_swgolo.sh optimize
+PYTHON=... OPT_CALLS=10 ../../experiments/scripts/run_swgolo_two_layouts.sh  # baseline: rings and Layout_1000
 ```
 
 Stages, in order:

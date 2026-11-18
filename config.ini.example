@@ -24,7 +24,9 @@ err = ${experiments}/err
 # Assets, relative to ${paths:assets}.
 photon_fit = shower_parameterization/Fit_Photon_10_pars.txt
 proton_fit = shower_parameterization/Fit_Proton_2_pars.txt
-initial_layout = layouts/swgolo_nn/Layout_1000.txt
+# Default starting layout for optimization.py (override with --initial_layout).
+# Layout_rings.txt is the compact ring layout the network is trained on.
+initial_layout = layouts/swgolo_nn/Layout_rings.txt
 # Output subdirectory under ${paths:data}, ${paths:results}, ${paths:log} and ${paths:err}.
 subdir = swgolo
 

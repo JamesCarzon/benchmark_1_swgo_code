@@ -1,8 +1,20 @@
+import argparse
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--model_path', type=str, required=True,
+                    help='trained reconstruction model (.pth)')
+parser.add_argument('--run_name', type=str, default=None,
+                    help='output folder under <results>/swgolo/ (default: model file stem)')
+parser.add_argument('--initial_layout', type=str, default=None,
+                    help='starting layout file (default: initial_layout in config.ini)')
+args = parser.parse_args()
+set_name = args.run_name or Path(args.model_path).stem
+
 from swgolo import config
-config.start_log("optimization")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
+config.start_log(f"optimization_{set_name}")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
 
 import time
-import argparse
 import sys
 import swgolo.functions as functions
 functions.SWGOopt = True
@@ -14,10 +26,6 @@ This is part where we start moving our arrays according to Utility Function.
 You can check the utilities that we use above and see that it is > 0
 So we will use -U as a "loss" function and minimize it, so that we can maximize our value
 '''
-parser = argparse.ArgumentParser()
-parser.add_argument('--model_path',type=str)
-args = parser.parse_args()
-set_name = Path(args.model_path).stem
 out_dir = config.run_dir(set_name)
 layout_dir = out_dir / 'layouts'
 layout_dir.mkdir(exist_ok=True)
@@ -37,7 +45,7 @@ else:
 
 
 # Resume from the last saved layout; otherwise start from the configured initial layout.
-layout_path = config.INITIAL_LAYOUT
+layout_path = Path(args.initial_layout) if args.initial_layout else config.INITIAL_LAYOUT
 if path.exists():
     layout_path = layout_dir / f"Layout_{checkpoint['epoch'] + 1}.txt"
 print(f"Layout loaded from {layout_path}")
