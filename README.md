@@ -158,6 +158,7 @@ With no stages, it runs all four in order. See
 ```
 config.ini.example   template for config.ini (git-ignored)
 external/dsbo/       dsbo, git submodule; imported directly
+external/aido/       AIDO (Schmidt et al.), git submodule; for reference and comparison
 src/swgolo/          SWGOLO pipeline: config loader, simulator, network, utilities
 src/*.py             (planned) dsbo pieces for the SWGOLO problem: parameter space,
                      modules, workflow, problem

@@ -1,3 +1,6 @@
 [submodule "external/dsbo"]
 	path = external/dsbo
 	url = https://github.com/tobiaskortus/dsbo.git
+[submodule "external/aido"]
+	path = external/aido
+	url = https://github.com/KylianSchmidt/aido
