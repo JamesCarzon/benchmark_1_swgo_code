@@ -54,6 +54,7 @@ N_BATCH = _sw.getint("n_batch")
 STEPS_PER_CALL = _sw.getint("steps_per_call")
 N_WORKERS = _sw.getint("n_workers", fallback=1)
 SEED = _sw.getint("seed", fallback=0)
+RANDOM_LAYOUT_RADIUS = _sw.getfloat("random_layout_radius", fallback=2000.0)
 
 
 def run_dir(set_name: str) -> Path:

@@ -37,6 +37,9 @@ n_validation = 20000
 n_workers = 16
 # Base random seed for dataset generation (each chunk of 1000 showers adds 1).
 seed = 0
+# Radius [m] of the disk in which inputs_labels.py --layouts disk places the 90 units
+# at random, one new layout per shower.
+random_layout_radius = 2000
 # Showers simulated per layout-optimization step.
 n_batch = 500
 # Optimization steps per invocation of optimization.py.

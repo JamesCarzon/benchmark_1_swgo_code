@@ -110,7 +110,7 @@ In the last three panels, red is the **starting** layout and blue is the **final
 layout. Lower is better in the two right-hand panels, and the final layout wins at
 every energy. Our own report will follow this format.
 
-The companion paper repository, `swgo_dsbo_paper`, still describes the Dorigo et al.
+The companion paper repository, `benchmark_1_swgo_paper`, still describes the Dorigo et al.
 version of the problem.
 
 See [CHECKLIST.md](CHECKLIST.md) for the work plan, which moves simulation,
@@ -119,8 +119,8 @@ training, optimization and surrogates onto GPUs.
 ## Setup
 
 ```sh
-git clone --recurse-submodules git@github.com:JamesCarzon/swgo_dsbo.git
-cd swgo_dsbo
+git clone --recurse-submodules git@github.com:JamesCarzon/benchmark_1_swgo_code.git
+cd benchmark_1_swgo_code
 python -m pip install -e external/dsbo
 cp config.ini.example config.ini
 ```
