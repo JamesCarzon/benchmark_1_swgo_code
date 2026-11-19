@@ -1,4 +1,5 @@
 import argparse
+import os
 from pathlib import Path
 
 parser = argparse.ArgumentParser()
@@ -8,6 +9,10 @@ parser.add_argument('--run_name', type=str, default=None,
                     help='output folder under <results>/swgolo/ (default: model file stem)')
 parser.add_argument('--initial_layout', type=str, default=None,
                     help='starting layout file (default: initial_layout in config.ini)')
+parser.add_argument('--no_finetune', action='store_true',
+                    default=os.environ.get('SWGOLO_FINETUNE', '1') == '0',
+                    help='keep the network fixed: skip the fine-tuning every 5 steps '
+                         '(also set by the environment variable SWGOLO_FINETUNE=0)')
 args = parser.parse_args()
 set_name = args.run_name or Path(args.model_path).stem
 
@@ -20,6 +25,7 @@ import swgolo.functions as functions
 functions.SWGOopt = True
 from swgolo.functions import *
 t0 = time.time()
+print(f"network fine-tuning every 5 steps: {'off' if args.no_finetune else 'on'}")
 
 '''
 This is part where we start moving our arrays according to Utility Function.
@@ -174,7 +180,7 @@ for epoch in range(num_epoch, num_epoch + config.STEPS_PER_CALL):
     optimizer.zero_grad()
 
     #Now we need to generate new events that with the new layout so that we can fine tune our NN when it's necessary
-    if (epoch + 1) % 5 == 0:
+    if not args.no_finetune and (epoch + 1) % 5 == 0:
         print(f"Fine Tune at epoch {epoch + 1}")
 
         finetune_events = torch.zeros((Nfinetune, Nunits, 6))

@@ -26,6 +26,8 @@ Additions (upstream behaviour stays the default):
   random stream, so the shower draws are identical to the rings dataset with the same
   seed; only the unit positions differ. Output goes to `<data>/swgolo/<name>/`, with
   `example_layouts.png`.
+- `optimization.py --no_finetune` (or the environment variable `SWGOLO_FINETUNE=0`)
+  keeps the network fixed during optimization, skipping the fine-tuning every 5 steps.
 - `compare_networks.py` evaluates several networks on the same showers over a set of
   test layouts (see below).
 
