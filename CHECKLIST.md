@@ -14,10 +14,15 @@ that run them live in `script/dsbo/`.
        report it in the form of Dorigo et al. Fig. `330_3200_3utilities.png`: final
        layout, radial distribution, and pointing and energy resolution vs energy,
        initial vs final.
-3. [ ] **Network trained on random layouts.** Train the SWGOLO network exactly as in
-       step 2 but with a new random layout per shower (`--layouts disk`), and compare it
-       with the baseline network on fixed and held-out layouts (`compare_networks.py`).
-       This tests whether a layout-aware surrogate is learnable before steps 13-14.
+3. [ ] **Network suite: 3 networks × 3 starts, judged on held-out test showers.**
+       Networks: (i) SWGOLO's fully connected network trained on the rings, (ii) the same
+       network trained with a new random layout per shower (`--layouts disk`), (iii) a
+       deep-sets network on (ii)'s data (`--arch deepsets`), the first layout-aware
+       surrogate design. Starts: centralized (rings), uniform (`hex2km`), irregular
+       (`Layout_1000`). Equal training data (200k showers) and optimization budgets
+       (100 steps × 500 showers, same seeds, networks fixed). Judged by `report.py
+       --suite` on 20k held-out test showers. This tests whether a layout-aware
+       surrogate is learnable before steps 13-14.
 4. [ ] **Reproducibility.** Seeds in `config.ini` and replayable shower sets, so that
        runs can be compared at equal randomness.
 5. [ ] **Batched GPU simulator.** Vectorize the SWGOLO shower simulation over showers

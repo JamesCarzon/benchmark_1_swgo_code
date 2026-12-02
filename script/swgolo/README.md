@@ -28,20 +28,40 @@ Additions (upstream behaviour stays the default):
   `example_layouts.png`.
 - `optimization.py --no_finetune` (or the environment variable `SWGOLO_FINETUNE=0`)
   keeps the network fixed during optimization, skipping the fine-tuning every 5 steps.
+- `optimization.py --seed S` seeds the shower draws with S + step at every step, so
+  runs with the same seed see the same shower parameters at each step. It also saves the
+  three score parts per step to `utility_parts_<run>.txt` (seen, energy, direction).
+- `training.py --arch deepsets` trains a deep-sets network (`src/swgolo/models.py`)
+  instead of the fully connected one: a small network applied to every unit, pooled
+  over units (mean and max), then a second small network, with SWGOLO's output heads.
+  It ignores unit order and takes any number of units (75k parameters, against 452k).
+  `swgolo.models.load_model` recognizes either architecture from the saved weights, so
+  the other scripts need no flag.
 - `compare_networks.py` evaluates several networks on the same showers over a set of
   test layouts (see below).
+- `report.py --suite PREFIX --nets ... --starts ...` judges a grid of runs on held-out
+  test showers (see below).
 
 ## Running
 
+`experiments/scripts/run_swgolo.sh` is the only runner; its header lists every stage and
+option. Examples (`R=../../experiments/scripts/run_swgolo.sh`, with `PYTHON` set):
+
 ```sh
-PYTHON=~/miniconda3/envs/46_929/bin/python ../../experiments/scripts/run_swgolo.sh            # all stages
-PYTHON=... RUN_NAME=myrun LAYOUT=<layout.txt> OPT_CALLS=5 ../../experiments/scripts/run_swgolo.sh optimize
-PYTHON=... OPT_CALLS=10 ../../experiments/scripts/run_swgolo_two_layouts.sh  # baseline: rings and Layout_1000
-PYTHON=... SET_NAME=swgolo_cl_disk LAYOUTS=disk DATA_NAME=disk \
-  ../../experiments/scripts/run_swgolo.sh data train eval                   # network trained on random layouts
+$R                                                   # SWGOLO as is: data train eval optimize report
+STARTS="rings l1000" $R optimize report              # baseline: optimize from two starts
+SET_NAME=swgolo_cl_disk LAYOUTS=disk DATA_NAME=disk $R data train eval   # random-layout network
+SET_NAME=swgolo_ds_disk ARCH=deepsets DATA_NAME=disk $R train eval       # deep sets, same data
+NETS="swgolo_cl swgolo_cl_disk swgolo_ds_disk" STARTS="rings hex2km l1000" RUN_PREFIX=suite \
+  SWGOLO_FINETUNE=0 OPT_SEED=0 $R optimize report    # network suite (below)
 ```
 
-Stages, in order:
+`optimize` runs every network in `NETS` from every start in `STARTS`, in parallel, as runs
+`[<RUN_PREFIX>_]<net>_<start>`. Starts are names from `swgolo.layouts.START_LAYOUTS`
+(`rings`: centralized, the training rings within 1 km; `hex2km`: uniform, a hexagonal grid
+filling a 2 km disk; `l1000`: irregular, SWGOLO's clustered `Layout_1000`) or files.
+
+Stages:
 
 | Stage | Script | Reads | Writes |
 |---|---|---|---|
@@ -49,13 +69,23 @@ Stages, in order:
 | `train` | `training.py` | datasets | `<set_name>.pth`, `training_loss.png` |
 | `eval` | `reco_true_plotsv2.py` | model | `true_reco_<set_name>.pt`, energy/core/theta/phi plots |
 | `optimize` | `optimization.py` | model, initial layout | checkpoint, layouts, utility history and plots |
-| (compare) | `compare_networks.py` | models | per-layout comparison figure and JSON in `<results>/swgolo/compare/<name>/` |
-| (report) | `report.py` | model, runs, initial layouts | one-row-per-run summary figure and metrics JSON in `<results>/swgolo/report/<name>/` |
+| `report` | `report.py` | models, runs, starting layouts | summary figure and metrics JSON in `<results>/swgolo/report/<name>/` |
+| `compare` | `compare_networks.py` | models, runs | per-layout comparison figure and JSON in `<results>/swgolo/compare/<name>/` |
 
-`report.py` (run by `experiments/scripts/report_swgolo.sh`) compares each run's start
+Without `RUN_PREFIX`, `report.py` compares each run's start
 (red) and final (green) layout on the same simulated showers: layout, distance from
 centre, pointing and energy error vs energy for gammas the array sees, and the score
 during optimization. It can be run while an optimization is still going.
+
+With `RUN_PREFIX` (suite mode), `report.py --suite` judges every run on one held-out set
+of 20k test showers from the optimizer's own mix (energy ~ E^-2.7, cores within ±3 km;
+seed 7·10^8, used by nothing else). For each run, the start and final layouts are
+reconstructed with that run's network, which is held fixed during the run. The
+optimizer's score (seen + energy + direction/100) is then computed on the test showers,
+with a paired bootstrap interval for the change. The "seen" part depends only on the
+layout, so it is the same for every network at the same start. One row per start:
+layouts, score per step, score change on test showers by part, and pointing and energy
+error vs energy (open: start, filled: final).
 
 `compare_networks.py --models swgolo_cl swgolo_cl_disk` simulates the same showers on
 each test layout (default: the rings, `Layout_1000`, the baseline runs' final layouts and

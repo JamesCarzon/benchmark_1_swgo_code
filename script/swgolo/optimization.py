@@ -13,6 +13,9 @@ parser.add_argument('--no_finetune', action='store_true',
                     default=os.environ.get('SWGOLO_FINETUNE', '1') == '0',
                     help='keep the network fixed: skip the fine-tuning every 5 steps '
                          '(also set by the environment variable SWGOLO_FINETUNE=0)')
+parser.add_argument('--seed', type=int, default=None,
+                    help='seed numpy and torch with seed + step at every step, so runs with the same seed '
+                         'draw the same shower parameters at each step (default: unseeded, as upstream)')
 args = parser.parse_args()
 set_name = args.run_name or Path(args.model_path).stem
 
@@ -36,17 +39,18 @@ out_dir = config.run_dir(set_name)
 layout_dir = out_dir / 'layouts'
 layout_dir.mkdir(exist_ok=True)
 
-model = Reconstruction()
+from swgolo.models import load_model
 path = out_dir / 'checkpoint.pth'
 
 if path.exists():
     checkpoint = torch.load(path)
-    model.load_state_dict(checkpoint['model_state_dict'])
+    model = load_model(path, eval_mode=False)
     print("Updated Weights are loaded")
 
 else:
-    model.load_state_dict(torch.load(args.model_path))
+    model = load_model(args.model_path, eval_mode=False)
     print("Initial Weights are loaded")
+print(f"network: {type(model).__name__}")
 
 
 
@@ -103,6 +107,9 @@ U_th_vals = []
 
 
 for epoch in range(num_epoch, num_epoch + config.STEPS_PER_CALL):
+    if args.seed is not None:
+        np.random.seed(args.seed + epoch)
+        torch.manual_seed(args.seed + epoch)
     x1, y1 = xy_module()
 
     #Batch Generation:
@@ -296,6 +303,10 @@ plt.close()
 
 
 # Utility plot
+
+# The three parts of the score per step (appended on every call): seen, energy, direction.
+with open(out_dir / f"utility_parts_{set_name}.txt", "a") as f:
+    np.savetxt(f, np.column_stack((U_pr_vals, U_e_vals, U_th_vals)))
 
 utility_path = out_dir / f"utility_{set_name}.txt"
 

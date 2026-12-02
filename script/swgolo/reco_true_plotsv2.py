@@ -27,8 +27,8 @@ args = parser.parse_args()
 set_name = Path(args.model_path).stem
 out_dir = config.run_dir(set_name)
 
-model = Reconstruction()
-model.load_state_dict(torch.load(args.model_path))
+from swgolo.models import load_model
+model = load_model(args.model_path, eval_mode=False)
 model.eval()
 
 x, y = Layouts()

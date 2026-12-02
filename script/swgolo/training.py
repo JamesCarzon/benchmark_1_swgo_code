@@ -74,6 +74,8 @@ parser.add_argument('--inputs_val',type=str)
 parser.add_argument('--labels',type=str)
 parser.add_argument('--labels_val',type=str)
 parser.add_argument('--set_name', type=str)
+parser.add_argument('--arch', choices=['fc', 'deepsets'], default='fc',
+                    help='fc: SWGOLO fully connected network; deepsets: per-unit network pooled over units')
 args = parser.parse_args()
 
 inputs = torch.load(args.inputs)
@@ -85,7 +87,9 @@ x, y = Layouts()
 x = torch.tensor(x, dtype = torch.float32)
 y = torch.tensor(y, dtype = torch.float32)
 
-model = Reconstruction()
+from swgolo.models import build_model, n_parameters
+model = build_model(args.arch)
+print(f"architecture: {args.arch}, {n_parameters(model)} parameters")
 criterion_cont = nn.MSELoss()
 criterion_type = nn.BCELoss()
 optimizer = torch.optim.Adam(model.parameters(), lr = 1e-4)

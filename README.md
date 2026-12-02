@@ -147,7 +147,7 @@ Code in this repo reads only its own files and these directories, never `repos/`
 ## Running the SWGOLO pipeline
 
 ```sh
-PYTHON=/path/to/python ../../experiments/scripts/run_swgolo.sh [data|train|eval|optimize ...]
+PYTHON=/path/to/python ../../experiments/scripts/run_swgolo.sh [data|train|eval|optimize|report|compare ...]
 ```
 
 With no stages, it runs all four in order. See
