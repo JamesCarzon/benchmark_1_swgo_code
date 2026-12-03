@@ -3,11 +3,11 @@
 Adapted from SWGOLO `script_version/` (commit `35bc793`). The physics, network and
 training code are unchanged; only I/O was changed:
 
-- `functions.py` (now `src/swgolo/functions.py`) reads the fit tables named in `config.ini`
+- `functions.py` (now `src/functions.py`) reads the fit tables named in `config.ini`
   instead of a hard-coded directory, and takes `n_events`/`n_validation` from it.
-- Every script writes its stdout to `<log>/swgolo/<script>.log` and its stderr (warnings,
-  errors, tracebacks) to `<err>/swgolo/<script>.err`.
-- Outputs go to `<data>/swgolo/` (datasets) and `<results>/swgolo/<set_name>/` (model,
+- Every script writes its stdout to `<log>/<subdir>/<script>.log` and its stderr (warnings,
+  errors, tracebacks) to `<err>/<subdir>/<script>.err`.
+- Outputs go to `<data>/<subdir>/` (datasets) and `<results>/<subdir>/<set_name>/` (model,
   plots, `checkpoint.pth`, `layouts/Layout_<step>.txt`, `utility_<set_name>.txt`), never
   to the working directory.
 - `optimization.py` takes `--run_name` (output folder; default: the model name) and
@@ -22,20 +22,20 @@ Additions (upstream behaviour stays the default):
 
 - `inputs_labels.py --layouts disk --name <name>` gives every shower its own random
   layout: 90 units uniform in a disk of radius `random_layout_radius` (config.ini), at
-  least 2 × TankRadius apart (`src/swgolo/layouts.py`). The layouts come from a separate
+  least 2 × TankRadius apart (`src/layouts.py`). The layouts come from a separate
   random stream, so the shower draws are identical to the rings dataset with the same
-  seed; only the unit positions differ. Output goes to `<data>/swgolo/<name>/`, with
+  seed; only the unit positions differ. Output goes to `<data>/<subdir>/<name>/`, with
   `example_layouts.png`.
 - `optimization.py --no_finetune` (or the environment variable `SWGOLO_FINETUNE=0`)
   keeps the network fixed during optimization, skipping the fine-tuning every 5 steps.
 - `optimization.py --seed S` seeds the shower draws with S + step at every step, so
   runs with the same seed see the same shower parameters at each step. It also saves the
   three score parts per step to `utility_parts_<run>.txt` (seen, energy, direction).
-- `training.py --arch deepsets` trains a deep-sets network (`src/swgolo/models.py`)
+- `training.py --arch deepsets` trains a deep-sets network (`src/models.py`)
   instead of the fully connected one: a small network applied to every unit, pooled
   over units (mean and max), then a second small network, with SWGOLO's output heads.
   It ignores unit order and takes any number of units (75k parameters, against 452k).
-  `swgolo.models.load_model` recognizes either architecture from the saved weights, so
+  `models.load_model` recognizes either architecture from the saved weights, so
   the other scripts need no flag.
 - `compare_networks.py` evaluates several networks on the same showers over a set of
   test layouts (see below).
@@ -57,7 +57,7 @@ NETS="swgolo_cl swgolo_cl_disk swgolo_ds_disk" STARTS="rings hex2km l1000" RUN_P
 ```
 
 `optimize` runs every network in `NETS` from every start in `STARTS`, in parallel, as runs
-`[<RUN_PREFIX>_]<net>_<start>`. Starts are names from `swgolo.layouts.START_LAYOUTS`
+`[<RUN_PREFIX>_]<net>_<start>`. Starts are names from `layouts.START_LAYOUTS`
 (`rings`: centralized, the training rings within 1 km; `hex2km`: uniform, a hexagonal grid
 filling a 2 km disk; `l1000`: irregular, SWGOLO's clustered `Layout_1000`) or files.
 
@@ -69,8 +69,8 @@ Stages:
 | `train` | `training.py` | datasets | `<set_name>.pth`, `training_loss.png` |
 | `eval` | `reco_true_plotsv2.py` | model | `true_reco_<set_name>.pt`, energy/core/theta/phi plots |
 | `optimize` | `optimization.py` | model, initial layout | checkpoint, layouts, utility history and plots |
-| `report` | `report.py` | models, runs, starting layouts | summary figure and metrics JSON in `<results>/swgolo/report/<name>/` |
-| `compare` | `compare_networks.py` | models, runs | per-layout comparison figure and JSON in `<results>/swgolo/compare/<name>/` |
+| `report` | `report.py` | models, runs, starting layouts | summary figure and metrics JSON in `<results>/<subdir>/report/<name>/` |
+| `compare` | `compare_networks.py` | models, runs | per-layout comparison figure and JSON in `<results>/<subdir>/compare/<name>/` |
 
 Without `RUN_PREFIX`, `report.py` compares each run's start
 (red) and final (green) layout on the same simulated showers: layout, distance from
@@ -91,12 +91,12 @@ error vs energy (open: start, filled: final).
 each test layout (default: the rings, `Layout_1000`, the baseline runs' final layouts and
 three held-out random disk layouts) and plots pointing and energy error vs energy for
 each network. Simulation and metric helpers shared by both scripts live in
-`src/swgolo/evaluate.py`.
+`src/evaluate.py`.
 
 To run a script by hand, put `src/` on `PYTHONPATH`:
 
 ```sh
-PYTHONPATH=src python script/swgolo/optimization.py --model_path <model.pth>
+PYTHONPATH=src python script/optimization.py --model_path <model.pth>
 ```
 
 At the default sizes, `data` takes about 20 min on 16 processes (`n_workers`; about 43 ms

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
-from swgolo import config
-from swgolo.functions import Nunits, TankRadius
+import config
+from functions import Nunits, TankRadius
 
 # Named starting layouts, relative to the assets directory.
 START_LAYOUTS = {

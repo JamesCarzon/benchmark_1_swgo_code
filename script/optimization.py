@@ -6,7 +6,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--model_path', type=str, required=True,
                     help='trained reconstruction model (.pth)')
 parser.add_argument('--run_name', type=str, default=None,
-                    help='output folder under <results>/swgolo/ (default: model file stem)')
+                    help='output folder under <results>/<subdir>/ (default: model file stem)')
 parser.add_argument('--initial_layout', type=str, default=None,
                     help='starting layout file (default: initial_layout in config.ini)')
 parser.add_argument('--no_finetune', action='store_true',
@@ -19,14 +19,14 @@ parser.add_argument('--seed', type=int, default=None,
 args = parser.parse_args()
 set_name = args.run_name or Path(args.model_path).stem
 
-from swgolo import config
+import config
 config.start_log(f"optimization_{set_name}")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
 
 import time
 import sys
-import swgolo.functions as functions
+import functions
 functions.SWGOopt = True
-from swgolo.functions import *
+from functions import *
 t0 = time.time()
 print(f"network fine-tuning every 5 steps: {'off' if args.no_finetune else 'on'}")
 
@@ -39,7 +39,7 @@ out_dir = config.run_dir(set_name)
 layout_dir = out_dir / 'layouts'
 layout_dir.mkdir(exist_ok=True)
 
-from swgolo.models import load_model
+from models import load_model
 path = out_dir / 'checkpoint.pth'
 
 if path.exists():

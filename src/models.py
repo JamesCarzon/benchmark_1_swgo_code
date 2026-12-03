@@ -4,7 +4,7 @@ Both networks take SWGOLO's flat input of shape (B, N*6), with six features per 
 (x, y, Ne, Nm, Te, Tm), and return SWGOLO's seven outputs: tanh(x0, y0, E, theta),
 (sin phi, cos phi), sigmoid(gamma/hadron).
 
-- ``fc``: SWGOLO's fully connected ``Reconstruction`` (swgolo.functions), unchanged.
+- ``fc``: SWGOLO's fully connected ``Reconstruction`` (functions), unchanged.
 - ``deepsets``: one small network applied to every unit, pooled over units, then a
   second small network. It does not depend on the order of the units and works for any
   number of them.
@@ -15,7 +15,7 @@ from pathlib import Path
 import torch
 import torch.nn as nn
 
-from swgolo.functions import Reconstruction
+from functions import Reconstruction
 
 ARCHS = ("fc", "deepsets")
 

@@ -6,10 +6,10 @@ parser.add_argument("--layouts", choices=["rings", "disk"], default="rings",
                          "disk: every shower gets its own random layout, 90 units uniform in a "
                          "disk of radius random_layout_radius from config.ini")
 parser.add_argument("--name", default="",
-                    help="dataset name; output goes to <data>/swgolo/<name> (default: <data>/swgolo)")
+                    help="dataset name; output goes to <data>/<subdir>/<name> (default: <data>/<subdir>)")
 args = parser.parse_args()
 
-from swgolo import config
+import config
 config.start_log("inputs_labels" + (f"_{args.name}" if args.name else ""))  # stdout -> log dir, stderr -> err dir
 
 import torch
@@ -29,8 +29,8 @@ from matplotlib import colors
 from matplotlib.colors import LogNorm
 from matplotlib.colors import Normalize
 from torch.utils.data import TensorDataset, DataLoader
-from swgolo.functions import *
-from swgolo.layouts import random_disk_layout
+from functions import *
+from layouts import random_disk_layout
 
 import multiprocessing as mp
 

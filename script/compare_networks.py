@@ -20,7 +20,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
 parser.add_argument("--models", nargs="+", required=True,
-                    help="network names; each is loaded from <results>/swgolo/NAME/NAME.pth")
+                    help="network names; each is loaded from <results>/<subdir>/NAME/NAME.pth")
 parser.add_argument("--layout", action="append", default=[], metavar="LABEL=PATH",
                     help="test layout file (two columns x y, metres); repeatable; replaces the default set")
 parser.add_argument("--runs", nargs="*", default=["swgolo_cl_rings", "swgolo_cl_l1000"],
@@ -34,7 +34,7 @@ parser.add_argument("--name", default=None, help="output name (default: models j
 args = parser.parse_args()
 name = args.name or "_vs_".join(args.models)
 
-from swgolo import config
+import config
 config.start_log(f"compare_{name}")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
 
 import json
@@ -46,10 +46,10 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from swgolo.evaluate import (E_EDGES, CORE_HALF_WIDTH_KM, simulate, load_model, reconstruct,
+from evaluate import (E_EDGES, CORE_HALF_WIDTH_KM, simulate, load_model, reconstruct,
                              summarize, errorbars, final_state)
-from swgolo.functions import Layouts
-from swgolo.layouts import random_disk_layout
+from functions import Layouts
+from layouts import random_disk_layout
 
 COLORS = ["#d62728", "#2ca02c", "#1f77b4", "#ff7f0e", "#9467bd"]
 

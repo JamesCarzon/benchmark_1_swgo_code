@@ -12,7 +12,7 @@ and works out what started the shower. We want to know **where to put the detect
 so that they learn as much as possible about each shower.
 
 Our reference for how everything works is the SWGOLO code (SWGOLO `script_version/`,
-commit `35bc793`), copied into `src/swgolo/` and `script/swgolo/`. The figures below are
+commit `35bc793`), copied into `src/` and `script/`. The figures below are
 from Dorigo et al., [arXiv:2310.01857](https://arxiv.org/abs/2310.01857), unless they
 say otherwise.
 
@@ -151,7 +151,7 @@ PYTHON=/path/to/python ../../experiments/scripts/run_swgolo.sh [data|train|eval|
 ```
 
 With no stages, it runs data, train, eval, optimize and report. See
-[script/swgolo/README.md](script/swgolo/README.md) for what each stage reads and writes.
+[script/README.md](script/README.md) for what each stage reads and writes.
 
 ## Repository layout
 
@@ -159,11 +159,12 @@ With no stages, it runs data, train, eval, optimize and report. See
 config.ini.example   template for config.ini (git-ignored)
 external/dsbo/       dsbo, git submodule; imported directly
 external/aido/       AIDO (Schmidt et al.), git submodule; for reference and comparison
-src/swgolo/          SWGOLO pipeline: config loader, simulator, network, utilities
-src/*.py             (planned) dsbo pieces for the SWGOLO problem: parameter space,
-                     modules, workflow, problem
-script/swgolo/       SWGOLO pipeline entry points
-script/dsbo/         (planned) scripts that run the SWGOLO problem with dsbo
+data/                example inputs and datasets for users of the public repo
+src/                 pipeline modules: config loader, simulator, network, utilities;
+                     (planned) dsbo pieces: parameter space, modules, workflow, problem
+script/              pipeline entry points
+script/dsbo/         (planned) scripts that run the problem with dsbo
 ```
 
-Scripts put `src/` on `PYTHONPATH`, so `swgolo` and the modules in `src/` import by name.
+Scripts put `src/` on `PYTHONPATH`, so the modules in `src/` (`config`, `functions`, ...)
+import by name.

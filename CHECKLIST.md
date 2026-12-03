@@ -1,13 +1,13 @@
 # Implementation checklist
 
 A linear work plan for running the SWGOLO layout problem on dsbo and comparing the two.
-Each step builds on the ones before it. The SWGOLO pipeline (`src/swgolo/`,
-`script/swgolo/`) is the ground truth: its shower parameterization, utilities and
+Each step builds on the ones before it. The SWGOLO pipeline (`src/`,
+`script/`) is the ground truth: its shower parameterization, utilities and
 gradient choices are what dsbo must reproduce. dsbo is imported directly from
 `external/dsbo`. The dsbo pieces live as modules directly in `src/`, and the scripts
 that run them live in `script/dsbo/`.
 
-1. [x] **Port SWGOLO.** Copy the script version into `src/swgolo/` and `script/swgolo/`,
+1. [x] **Port SWGOLO.** Copy the script version into `src/` and `script/`,
        with paths from `config.ini`, logs in `experiments/log` and `experiments/err`,
        and a runner (`experiments/scripts/run_swgolo.sh`).
 2. [ ] **Baseline run.** Run the SWGOLO pipeline as is from two initial layouts, and
@@ -27,7 +27,7 @@ that run them live in `script/dsbo/`.
        runs can be compared at equal randomness.
 5. [ ] **Batched GPU simulator.** Vectorize the SWGOLO shower simulation over showers
        and units in torch, running on CPU or GPU, and check that it matches
-       `swgolo.functions` in distribution.
+       `functions` in distribution.
 6. [ ] **GPU training.** Train and fine-tune the reconstruction network on GPU with the
        batched simulator, and check that its resolutions match the baseline.
 7. [ ] **Design space.** Declare the 90 unit positions as a dsbo `ParameterSpace`, with

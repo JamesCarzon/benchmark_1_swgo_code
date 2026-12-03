@@ -16,7 +16,7 @@ from matplotlib.colors import Normalize
 from torch.utils.data import TensorDataset, DataLoader
 
 # Paths and run sizes come from config.ini (see swgolo/config.py).
-from swgolo import config
+import config
 
 
 # GLOBAL VARIABLES USED IN FUNCTIONS

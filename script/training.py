@@ -1,7 +1,7 @@
-from swgolo import config
+import config
 config.start_log("training")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
 
-from swgolo.functions import *
+from functions import *
 import argparse
 import time
 import sys
@@ -87,7 +87,7 @@ x, y = Layouts()
 x = torch.tensor(x, dtype = torch.float32)
 y = torch.tensor(y, dtype = torch.float32)
 
-from swgolo.models import build_model, n_parameters
+from models import build_model, n_parameters
 model = build_model(args.arch)
 print(f"architecture: {args.arch}, {n_parameters(model)} parameters")
 criterion_cont = nn.MSELoss()

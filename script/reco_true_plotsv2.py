@@ -1,4 +1,4 @@
-from swgolo import config
+import config
 config.start_log("reco_true_plots")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
 
 import torch
@@ -18,7 +18,7 @@ from matplotlib import colors
 from matplotlib.colors import LogNorm
 from matplotlib.colors import Normalize
 from torch.utils.data import TensorDataset, DataLoader
-from swgolo.functions import shower_identification, Layouts, GenerateShowers, Reconstruction, DenormalizeLabels
+from functions import shower_identification, Layouts, GenerateShowers, Reconstruction, DenormalizeLabels
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--model_path',type=str)
@@ -27,7 +27,7 @@ args = parser.parse_args()
 set_name = Path(args.model_path).stem
 out_dir = config.run_dir(set_name)
 
-from swgolo.models import load_model
+from models import load_model
 model = load_model(args.model_path, eval_mode=False)
 model.eval()
 

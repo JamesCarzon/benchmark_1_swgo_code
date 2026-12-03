@@ -13,9 +13,9 @@ import re
 import numpy as np
 import torch
 
-import swgolo.functions as functions
+import functions
 functions.SWGOopt = False  # evaluate on the network's training distribution
-from swgolo.functions import (GenerateShowers, Nunits, DenormalizeLabels,
+from functions import (GenerateShowers, Nunits, DenormalizeLabels,
                               reconstructability, U_PR, U_E, U_TH)
 
 E_EDGES = np.linspace(0.1, 10.0, 11)  # 10 energy bins [PeV]
@@ -56,7 +56,7 @@ def simulate(layout, pool, n_showers, seed, chunk=250, opt=False):
 
 # ---------------------------------------------------------------- reconstruction
 
-from swgolo.models import load_model  # noqa: E402,F401  (re-exported for the scripts)
+from models import load_model  # noqa: E402,F401  (re-exported for the scripts)
 
 
 def reconstruct(model, events, truth, batch=2000):

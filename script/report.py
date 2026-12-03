@@ -13,7 +13,7 @@ Evaluation showers follow the training distribution of the network (gamma and pr
 showers the array sees (reconstructability > 0.5) enter the resolution panels.
 
 Usage:
-    python report.py --model_path <results>/swgolo/swgolo_cl/swgolo_cl.pth \
+    python report.py --model_path <results>/<subdir>/swgolo_cl/swgolo_cl.pth \
         --run swgolo_cl_rings=<assets>/layouts/swgolo_nn/Layout_rings.txt \
         --run swgolo_cl_l1000=<assets>/layouts/swgolo_nn/Layout_1000.txt
 
@@ -41,17 +41,17 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
 parser.add_argument("--model_path", help="network trained before optimization (.pth)")
 parser.add_argument("--run", action="append", metavar="NAME=INITIAL_LAYOUT",
-                    help="optimization run (folder under <results>/swgolo) and its starting layout; repeatable")
+                    help="optimization run (folder under <results>/<subdir>) and its starting layout; repeatable")
 parser.add_argument("--n_showers", type=int, default=None,
                     help="evaluation showers per layout (default: 6000; suite mode: 20000)")
 parser.add_argument("--seed", type=int, default=None,
                     help="seed of the evaluation showers (default: 12345; suite mode: 7*10**8, "
                          "unused by any training or optimization)")
 parser.add_argument("--name", default=None,
-                    help="report name; output goes to <results>/swgolo/report/<name> "
+                    help="report name; output goes to <results>/<subdir>/report/<name> "
                          "(default: baseline; suite mode: the suite prefix)")
 parser.add_argument("--suite", metavar="PREFIX", help="judge the runs PREFIX_<net>_<start> (see above)")
-parser.add_argument("--nets", nargs="+", help="suite mode: network names (<results>/swgolo/NET/NET.pth)")
+parser.add_argument("--nets", nargs="+", help="suite mode: network names (<results>/<subdir>/NET/NET.pth)")
 parser.add_argument("--starts", nargs="+", help="suite mode: starting layout names or files")
 args = parser.parse_args()
 if args.suite:
@@ -67,7 +67,7 @@ else:
     args.seed = 12345 if args.seed is None else args.seed
     args.name = args.name or "baseline"
 
-from swgolo import config
+import config
 config.start_log(f"report_{args.name}")  # stdout -> log dir, stderr (errors, tracebacks) -> err dir
 
 import matplotlib
@@ -76,10 +76,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from swgolo.evaluate import (E_EDGES, E_EDGES_LOG, CORE_HALF_WIDTH_KM, SCORE_PARTS, simulate,
+from evaluate import (E_EDGES, E_EDGES_LOG, CORE_HALF_WIDTH_KM, SCORE_PARTS, simulate,
                              load_model, reconstruct, summarize, errorbars, final_state,
                              score_change)
-from swgolo.layouts import start_layout_path
+from layouts import start_layout_path
 
 RED, GREEN = "#d62728", "#2ca02c"
 
