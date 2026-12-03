@@ -15,289 +15,51 @@ from matplotlib.colors import LogNorm
 from matplotlib.colors import Normalize
 from torch.utils.data import TensorDataset, DataLoader
 
-# Paths and run sizes come from config.ini (see swgolo/config.py).
+# Paths and run sizes come from config.ini (see config.py).
 import config
+from swgo_surrogate import SWGOShowerSurrogate, THETA_MAX, ENERGY_MIN, ENERGY_MAX
+from core_region import sample_union_disks
 
 
 # GLOBAL VARIABLES USED IN FUNCTIONS
-#Matrices we use in the functions
-
-path_g = str(config.PHOTON_FIT)
-path_p = str(config.PROTON_FIT)
-A = torch.tensor([[1, 1, 1, 1],[1, 2, 4, 8], [1, 3, 9, 27], [1, 4, 16, 64]] , dtype = torch.float32)
 
 #Constants
-c0 = .29979 #Speed of light in [m / ns] units
-theta_max = np.pi * 15 / 180
-log_01 = torch.tensor([np.log(.1)], dtype = torch.float32)
-log_10 = torch.tensor([np.log(10)], dtype = torch.float32)
-sqrt12 = torch.tensor([np.sqrt(12)], dtype = torch.float32)
+theta_max = THETA_MAX  # 65 deg: zenith range of the shower surrogate (swgo_surrogate.py)
+E_min, E_max = ENERGY_MIN, ENERGY_MAX  # PeV
 
-#Tank Values
-IntegrationWindow = 128. #128 ns integration window, SWGO default
-sigma_time = 10. #Time resolution assumed for the detectors
-R_min = 2.
-TankArea = 68.59 * np.pi #Area for 19 hexagonal macro unit
-TankRadius = np.sqrt(68.59) #Radius of macro unit
-
-#Background
-Bgr_mu_per_m2 = 0.000001826 * IntegrationWindow
-fluxB_m = torch.tensor([TankArea * Bgr_mu_per_m2])
-
-Bgr_e_per_m2 = 0.000000200 * IntegrationWindow
-fluxB_e = torch.tensor([TankArea * Bgr_e_per_m2])
+#Detector units: one tank of radius unit_radius_m (config.ini; 1.91 m is SWGO's A1 tank)
+TankRadius = config.UNIT_RADIUS_M
+TankArea = np.pi * TankRadius ** 2
+sigma_time = 10. #Time resolution of one signal particle [ns]
+IntegrationWindow = 128. #Accidental-background window [ns]
+Rslack = 2000. #Shower cores are drawn within this distance [m] of some unit
 
 #Sizes
 Nunits = 90
-RelResCounts = .05
-
-#Debug Parameters
-largenumber = 1e13
-epsilon = 1 / largenumber
 
 #NN
 Nevents = config.N_EVENTS
 Nvalidation = config.N_VALIDATION
 
-# LO-Optimization 
-SWGOopt = False
 
-
-# SHOWER GENERATOR 
+# SHOWER GENERATOR
 '''
-These functions read the parametrized g/p files to generate the inputs (core, flux, arrival times, energy, direction, type_particle) 
-to train the NN.
+Showers come from SWGOShowerSurrogate (swgo_surrogate.py, by Federico Nardi; a PyTorch
+translation of swgolo199SA.cpp): expected electromagnetic and muon counts and arrival
+times per unit, sampled with Poisson counts and the C++ timing model. Shower cores are
+drawn uniformly over the union of Rslack disks around the units (core_region.py).
 '''
-def ReadShowers(path_g, path_p):
-    #GAMMA SHOWERS
-    #Reading the Electron Parameters in the Showers
-    PXeg1_p = np.loadtxt(path_g, max_rows = 3)
+_surrogate = None
 
-    for i in range(3):
-        if PXeg1_p[i, 0]*PXeg1_p[i, 1]*PXeg1_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
 
-    PXeg2_p = np.loadtxt(path_g, skiprows = 3, max_rows = 3)
+def surrogate():
+    """The shared SWGOShowerSurrogate, built on first use from the fit tables in config.ini."""
+    global _surrogate
+    if _surrogate is None:
+        _surrogate = SWGOShowerSurrogate(config.PHOTON_FIT, config.PROTON_FIT,
+                                         integration_window_ns = IntegrationWindow)
+    return _surrogate
 
-    for i in range(3):
-        if PXeg2_p[i, 0]*PXeg2_p[i, 1]*PXeg2_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    PXeg3_p = np.loadtxt(path_g, skiprows = 6, max_rows = 3)
-
-    for i in range(3):
-        if PXeg3_p[i, 0]*PXeg3_p[i, 1]*PXeg3_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    PXeg4_p = np.loadtxt(path_g, skiprows = 9, max_rows = 3)
-
-    for i in range(3):
-        if PXeg4_p[i, 0]*PXeg4_p[i, 1]*PXeg4_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    #Reading the Muon Parameters in the Showers
-    PXmg1_p = np.loadtxt(path_g, skiprows = 12, max_rows = 3)
-
-    for i in range(3):
-        if PXmg1_p[i, 0]*PXmg1_p[i, 1]*PXmg1_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmg2_p = np.loadtxt(path_g, skiprows = 15, max_rows = 3)
-
-    for i in range(3):
-        if PXmg2_p[i, 0]*PXmg2_p[i, 1]*PXmg2_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmg3_p = np.loadtxt(path_g, skiprows = 18, max_rows = 3)
-
-    for i in range(3):
-        if PXmg3_p[i, 0]*PXmg3_p[i, 1]*PXmg3_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmg4_p = np.loadtxt(path_g, skiprows = 21, max_rows = 3)
-
-    for i in range(3):
-        if PXmg4_p[i, 0]*PXmg4_p[i, 1]*PXmg4_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    #PROTON SHOWERS
-    #Reading the Electron Parameters in the Showers
-    PXep1_p = np.loadtxt(path_p, max_rows = 3)
-
-    for i in range(3):
-        if PXep1_p[i, 0]*PXep1_p[i, 1]*PXep1_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    PXep2_p = np.loadtxt(path_p, skiprows = 3, max_rows = 3)
-
-    for i in range(3):
-        if PXep2_p[i, 0]*PXep2_p[i, 1]*PXep2_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    PXep3_p = np.loadtxt(path_p, skiprows = 6, max_rows = 3)
-
-    for i in range(3):
-        if PXep3_p[i, 0]*PXep3_p[i, 1]*PXep3_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    PXep4_p = np.loadtxt(path_p, skiprows = 9, max_rows = 3)
-
-    for i in range(3):
-        if PXep4_p[i, 0]*PXep4_p[i, 1]*PXep4_p[i, 2] == 0:
-            warnings.warn("Encountered 0")
-            return
-
-    #Reading the Muon Parameters in the Showers
-    PXmp1_p = np.loadtxt(path_p, skiprows = 12, max_rows = 3)
-
-    for i in range(3):
-        if PXmp1_p[i, 0]*PXmp1_p[i, 1]*PXmp1_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmp2_p = np.loadtxt(path_p, skiprows = 15, max_rows = 3)
-
-    for i in range(3):
-        if PXmp2_p[i, 0]*PXmp2_p[i, 1]*PXmp2_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmp3_p = np.loadtxt(path_p, skiprows = 18, max_rows = 3)
-
-    for i in range(3):
-        if PXmp3_p[i, 0]*PXmp3_p[i, 1]*PXmp3_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmp4_p = np.loadtxt(path_p, skiprows = 21, max_rows = 3)
-
-    for i in range(3):
-        if PXmp4_p[i, 0]*PXmp4_p[i, 1]*PXmp4_p[i, 2] == 0 and i != 1:
-            warnings.warn("Encountered 0")
-            return
-
-    PXmg_p = torch.tensor([PXmg1_p, PXmg2_p, PXmg3_p, PXmg4_p])
-    PXeg_p = torch.tensor([PXeg1_p, PXeg2_p, PXeg3_p, PXeg4_p])
-    PXmp_p = torch.tensor([PXmp1_p, PXmp2_p, PXmp3_p, PXmp4_p])
-    PXep_p = torch.tensor([PXep1_p, PXep2_p, PXep3_p, PXep4_p])
-
-    return PXmg_p, PXeg_p, PXmp_p, PXep_p
-
-
-# We define PXmg_p, PXeg_p, PXmp_p, PXep_p since is used in the following functions
-PXmg_p, PXeg_p, PXmp_p, PXep_p = ReadShowers(path_g, path_p)
-
-
-def Y(energy, f_mode):
-    Y = torch.zeros((4, 1))
-
-    #Convert Energy to PeV
-    xe = .5 + 20 * (torch.log(energy) - log_01) / (log_10 - log_01)
-    xe2 = xe * xe
-
-    #Evaluate Y for given energy and mode
-    for i in range(4):
-        if f_mode == "mg0":
-            Y[i] = torch.exp(PXmg_p[i, 0, 0]) + torch.exp(PXmg_p[i ,0, 1] * torch.pow(xe, PXmg_p[i, 0, 2]))
-
-        elif f_mode == "mg2":
-            Y[i] = PXmg_p[i, 2, 0] + PXmg_p[i, 2, 1] * xe + PXmg_p[i, 2, 2] * xe2
-
-        elif f_mode == "eg0":
-            Y[i] = PXeg_p[i, 0, 0] * torch.exp(PXeg_p[i, 0, 1] * torch.pow(xe, PXeg_p[i, 0, 2]))
-
-        elif f_mode == "eg1":
-            Y[i] = PXeg_p[i, 1, 0] + PXeg_p[i, 1, 1] * xe + PXeg_p[i, 1, 2] * xe2
-
-        elif f_mode == "eg2":
-            Y[i] = PXeg_p[i, 2, 0] + PXeg_p[i, 2, 1] * xe + PXeg_p[i, 2, 2] * xe2
-
-        elif f_mode == "mp0":
-            Y[i] = torch.exp(PXmp_p[i, 0, 0]) + torch.exp(PXmp_p[i, 0, 1] * torch.pow(xe, PXmp_p[i, 0, 2]))
-
-        elif f_mode == "mp2":
-            Y[i] = PXmp_p[i, 2, 0] + PXmp_p[i, 2, 1] * xe + PXmp_p[i, 2, 2] * xe2
-
-        elif f_mode == "ep0":
-            Y[i] = torch.exp(PXep_p[i, 0, 0]) + torch.exp(PXep_p[i, 0, 1] * torch.pow(xe, PXep_p[i, 0, 2]))
-
-        elif f_mode == "ep1":
-            Y[i] = PXep_p[i, 1, 0] + PXep_p[i, 1, 1] * xe + PXep_p[i, 1, 2] * xe2
-
-        elif f_mode == "ep2":
-            Y[i] = PXep_p[i, 2, 0] + PXep_p[i, 2, 1] * xe + PXep_p[i, 2, 2] * xe2
-
-        else:
-            warnings.warn("The Mode is not defined")
-            return
-
-    return Y
-
-
-def thisp(energy, theta, f_mode):
-    #Find Y values
-    Y_val = Y(energy, f_mode)
-
-    #Solve for B
-    B = torch.linalg.solve(A, Y_val)
-
-    #Define x from theta
-    x = .5 + 4 * theta / theta_max
-
-    res = 0
-
-    for i in range(4):
-        res += B[i] * x ** i
-
-    return res
-
-
-def ShowerContent(energy, theta, R, f_mode):
-    #Check if everything is in the range:
-    R = torch.clamp(R, min=R_min)
-
-    if energy < .1 or energy > 10:
-        warnings.warn("Energy is out of range!")
-        return 0
-
-    if theta < 0 or theta > theta_max:
-        warnings.warn("Angle is out of range!")
-        return 0
-
-    if f_mode == "mg" or f_mode == "mp":
-        thisp0 = thisp(energy, theta, f_mode + "0")
-        thisp2 = thisp(energy, theta, f_mode + "2")
-
-        #Evaluate the  Flux
-        flux0 = TankArea * .02 * thisp0 * torch.exp(-1 * torch.pow(R, thisp2))
-
-    elif f_mode == "eg" or f_mode == "ep":
-        thisp0 = thisp(energy, theta, f_mode + "0")
-        thisp1 = thisp(energy, theta, f_mode + "1")
-        thisp2 = thisp(energy, theta, f_mode + "2")
-
-        #Evaluate the Flux
-        flux0 = TankArea * thisp0 * torch.exp(-thisp1 * torch.pow(R, thisp2))
-
-    else:
-        warnings.warn("Mode is not defined")
-        return
-
-    #We need to make sure that flux is non negative or too large
-    flux0 = torch.clamp(flux0, min=epsilon, max=largenumber)
-
-    return flux0
 
 def Layouts():
     R = [50, 200, 350, 550, 750, 1000]
@@ -337,182 +99,77 @@ def Layouts():
 
     return x, y
 
-def GenerateShowers(x, y):
-    #Randomize Hadronic / Gamma Showers
-    shower_r = torch.tensor([np.random.rand()], dtype = torch.float32)
 
-    if shower_r >= .5:
-        shower_type = "h"
+def simulate_showers(x, y, n, mode = "train", rng = None, differentiable = False):
+    """Simulate n showers on the layout (x, y) [m] with the shower surrogate.
+
+    mode "train": half gammas, half protons; energy log-uniform in [0.1, 10] PeV.
+    mode "opt":   the optimizer's mix: an E^-2.7 spectrum, gamma and proton 1:1 (SWGOLO's
+                  hg_dist, 1e-4 gammas, was never applied upstream; the 1:1 mix is kept).
+    Both: zenith uniform in cos(theta) over [0, 65 deg], azimuth uniform in (-pi, pi],
+    cores uniform over the union of Rslack disks around the units.
+
+    rng: numpy Generator for every draw (default: one seeded from np.random, so
+    np.random.seed makes runs repeatable). Counts are Poisson. With differentiable=True
+    the counts and times keep their sampled values but carry the gradient of their
+    expectations with respect to x and y (straight-through estimator).
+
+    Returns Ne, Nm, Te, Tm of shape (n, Nunits) (float32; time 0 where a unit saw
+    nothing), x0, y0, E, theta, phi of shape (n,), primary of shape (n,) with 1 for a
+    proton and 0 for a gamma (as shower_converter), and the area [m^2] the cores were
+    drawn over.
+    """
+    if rng is None:
+        rng = np.random.default_rng(np.random.randint(2**31))
+    model = surrogate()
+    x = torch.as_tensor(x, dtype = torch.float32)
+    y = torch.as_tensor(y, dtype = torch.float32)
+    xy = torch.stack((x, y), dim = 1).to(torch.float64)
+    if not differentiable:
+        xy = xy.detach()
+
+    proton = rng.random(n) >= .5
+    if mode == "train":
+        u = rng.random(n)
+        energy = E_min * (E_max / E_min) ** u
+    elif mode == "opt":
+        exponent = 1. - 2.7
+        u = rng.random(n)
+        energy = (E_min ** exponent + u * (E_max ** exponent - E_min ** exponent)) ** (1. / exponent)
     else:
-        shower_type = "g"
+        raise ValueError("mode must be 'train' or 'opt'")
+    theta = np.arccos(1. - rng.random(n) * (1. - np.cos(theta_max)))
+    phi = rng.uniform(-np.pi, np.pi, n)
+    cores, weights, _ = sample_union_disks(xy.detach().numpy(), n, radius_m = Rslack, rng = rng)
+    area = float(weights.mean())
+    gen = torch.Generator().manual_seed(int(rng.integers(2**63)))
 
-    #Define the position of the shower cores
-    X0 = torch.tensor([np.random.uniform(-1000, 1000)], dtype = torch.float32)
-    Y0 = torch.tensor([np.random.uniform(-1000, 1000)], dtype = torch.float32)
+    Ne = torch.zeros((n, Nunits), dtype = torch.float32)
+    Nm, Te, Tm = Ne.clone(), Ne.clone(), Ne.clone()
+    for is_proton, primary in ((False, "gamma"), (True, "proton")):
+        idx = np.flatnonzero(proton == is_proton)
+        if len(idx) == 0:
+            continue
+        rates = model.rates(xy, energy[idx], theta[idx], phi[idx], cores[idx], primary,
+                            area_m2 = TankArea)
+        obs = model.sample_observations(rates, sigma_time_ns = sigma_time, generator = gen)
+        for out, count, time_key, rate_key in ((Ne, "electromagnetic", "t_e_ns", "electromagnetic"),
+                                               (Nm, "muon", "t_mu_ns", "muon")):
+            N = obs[count].to(torch.float64)
+            T = torch.nan_to_num(obs[time_key], nan = 0.)
+            if differentiable:
+                seen = (N > 0).to(torch.float64)
+                N = rates[rate_key] + (N - rates[rate_key]).detach()
+                T = seen * (rates["t_expected_ns"] + (T - rates["t_expected_ns"]).detach())
+            rows = torch.as_tensor(idx)
+            if out is Ne:
+                Ne = Ne.index_copy(0, rows, N.float()); Te = Te.index_copy(0, rows, T.float())
+            else:
+                Nm = Nm.index_copy(0, rows, N.float()); Tm = Tm.index_copy(0, rows, T.float())
 
-    #Define the energy and angles
-    energy = torch.tensor([np.random.uniform(.1, 10)], dtype = torch.float32)
-    theta = torch.tensor([np.random.uniform(0, theta_max)], dtype = torch.float32)
-    phi = torch.tensor([np.random.uniform(-np.pi, np.pi)], dtype = torch.float32)
-
-    #Debugging part
-    if SWGOopt == True:
-        #Real distribution of Hadronic and Gamma Showers:
-        shower = hg_dist()
-        #Shower Core is at origin
-        X0 = torch.tensor([np.random.uniform(-3000, 3000)], dtype = torch.float32)
-        Y0 = torch.tensor([np.random.uniform(-3000, 3000)], dtype = torch.float32)
-        #Energy is 1 PeV
-        energy = torch.tensor([powerlawdist()], dtype = torch.float32)
-        #30 degree angle of incidence
-        theta = torch.tensor([np.random.uniform(0, theta_max)], dtype = torch.float32)
-
-        phi = torch.tensor([np.random.uniform(-np.pi, np.pi)], dtype = torch.float32)
-
-    #Evalute the counts in the tanks
-    Ne, Nm, Te, Tm = GetCounts(energy, theta, phi, X0, Y0, x, y, shower_type)
-
-    return Ne, Nm, Te, Tm, X0, Y0, energy, theta, phi, shower_type
-
-
-def GetCounts(TrueE, TrueTh, TruePhi, TrueX0, TrueY0, x, y, shower_type):
-    #Initialize Counts and Times
-    Nm_list = []
-    Ne_list = []
-    Tm_list = []
-    Te_list = []
-
-    for idx in range(Nunits):
-        #At this part we are evaluating the number of particles detected in each unit
-        R = EffectiveDistance(x[idx], y[idx], TrueX0, TrueY0, TrueTh, TruePhi)
-        ct = torch.cos(TrueTh)
-
-        #Evaluate the Content
-        if shower_type == "g":
-            m0 = ShowerContent(TrueE, TrueTh, R, "mg")
-            e0 = ShowerContent(TrueE, TrueTh, R, "eg")
-        elif shower_type == "h":
-            m0 = ShowerContent(TrueE, TrueTh, R, "mp")
-            e0 = ShowerContent(TrueE, TrueTh, R, "ep")
-
-        mb = fluxB_m
-        eb = fluxB_e
-
-        nms = SmearN(m0 * ct)
-        nes = SmearN(e0 * ct)
-
-        nmb = SmearN(fluxB_m)
-        neb = SmearN(fluxB_e)
-
-        Nm_i = nms + nmb
-        Ne_i = nes + neb
-
-        Nm_list.append(Nm_i)
-        Ne_list.append(Ne_i)
-
-        #Handling the timing generation
-        et = EffectiveTime(x[idx], y[idx], TrueX0, TrueY0, TrueTh, TruePhi) #expected time of arrival in the unit
-
-        # Conditional times (avoid .item())
-        if Ne_i > 0:
-            TAe_m, TAe_s = TimeAverage(et, neb, nes)
-            Te_list.append(TAe_m + torch.randn_like(TAe_m) * TAe_s)
-        else:
-            Te_list.append(torch.tensor([0.0]))
-
-        if Nm_i > 0:
-            TAm_m, TAm_s = TimeAverage(et, nmb, nms)
-            Tm_list.append(TAm_m + torch.randn_like(TAm_m) * TAm_s)
-        else:
-            Tm_list.append(torch.tensor([0.0]))
-
-    # Stack to form tensors
-    Nm = torch.stack(Nm_list)
-    Ne = torch.stack(Ne_list)
-    Tm = torch.stack(Tm_list)
-    Te = torch.stack(Te_list)
-
-    return Ne, Nm, Te, Tm
-
-def EffectiveDistance(xd, yd, x0, y0, th, ph):
-    dx = xd - x0
-    dy = yd - y0
-    t = torch.sin(th) * torch.cos(ph) * dx + torch.sin(th) * torch.sin(ph) * dy
-    r = dx ** 2 + dy ** 2 - t ** 2
-
-    r = torch.where(r > 0, torch.sqrt(r), torch.zeros_like(r))  # or any fallback like r=r
-    r = torch.clamp(r, min = R_min)
-
-    return r
-
-def EffectiveTime(xd, yd, x0, y0, th, ph):
-    et = ((xd - x0) * torch.sin(th) * torch.cos(ph) + (yd - y0) * torch.sin(th) * torch.sin(ph)) / c0
-
-    return et
-
-
-def SmearN(flux):
-    gate = torch.sigmoid(10 * (flux - 0.1))
-    noise = torch.randn_like(flux)  # standard normal noise
-    noisy = flux + RelResCounts * flux * noise  # reparameterized: mean + std * noise
-
-    return gate * noisy
-
-
-def TimeAverage(T, Nb, Ns):
-    noise = torch.rand_like(T) - .5
-
-    if Nb <= 1:
-        STbgr = IntegrationWindow / sqrt12
-        AvTbgr = T + noise * STbgr
-
-    elif Nb <= 2:
-        STbgr = IntegrationWindow * .2041
-        AvTbgr = T + noise * STbgr
-
-    elif Nb <= 3:
-        STbgr = IntegrationWindow * .166666
-        AvTbgr = T + noise * STbgr
-
-    elif Nb <= 4:
-        STbgr = IntegrationWindow * .1445
-        AvTbgr = T + noise * STbgr
-
-    else:
-        STbgr = IntegrationWindow * .11
-        AvTbgr = torch.normal(T, STbgr)
-
-        while (AvTbgr - T > .5 * IntegrationWindow):
-            AvTbgr = torch.normal(T, STbgr)
-
-    STsig = sigma_time
-
-    if Ns >= 2:
-        STsig = sigma_time / torch.sqrt(Ns - 1)
-
-    AvTsig = T + torch.randn_like(T) * STsig
-
-    if Nb == 0 and Ns == 0:
-        mean = T
-        std = IntegrationWindow / sqrt12
-
-    elif Nb == 0:
-        mean = AvTsig
-        std = STsig
-
-    elif Ns == 0:
-        mean = AvTbgr
-        std = STbgr
-
-    else:
-        w_bgr = 1.0 / (STbgr ** 2)
-        w_sig = 1.0 / (STsig ** 2)
-        sum_weights = w_bgr + w_sig
-
-        mean = (AvTsig * w_sig + AvTbgr * w_bgr) / sum_weights
-        std = torch.sqrt(1.0 / sum_weights)
-
-    return mean, std
+    as_t = lambda a: torch.as_tensor(a, dtype = torch.float32)
+    return (Ne, Nm, Te, Tm, as_t(cores[:, 0]), as_t(cores[:, 1]), as_t(energy), as_t(theta),
+            as_t(phi), as_t(proton), area)
 
 
 def powerlawdist(E_min = 0.1, E_max = 10, index = 2.7):

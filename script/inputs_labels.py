@@ -53,34 +53,32 @@ def sample_layout(layout_rng):
 def generate(n, seed):
     """Simulate n showers; returns (inputs, labels).
 
-    Each call seeds numpy and torch, so a chunk is reproducible from its seed. Random
-    layouts come from a separate generator seeded with the same seed, so the shower
-    draws (type, energy, direction, core, noise) match the rings dataset of that seed.
+    A chunk is reproducible from its seed. Random layouts come from a separate
+    generator seeded with the same seed, so the shower draws stay independent of
+    the layout choice.
     """
     torch.set_num_threads(1)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    layout_rng = np.random.default_rng(seed)
+    rng = np.random.default_rng(seed)
+    layout_rng = np.random.default_rng([seed, 1])
 
-    inputs = torch.zeros((n, Nunits, 6))
-    labels = torch.zeros((n, 7))
+    if args.layouts == "rings":
+        # One layout for the whole chunk: one batched call.
+        layouts = [(x, y, n)]
+    else:
+        layouts = [(*sample_layout(layout_rng), 1) for _ in range(n)]
 
-    for i in range(n):
-        x, y = sample_layout(layout_rng)
-        Ne, Nm, Te, Tm, x0, y0, E, theta, phi, shower_type = GenerateShowers(x, y)
+    inputs, labels = [], []
+    for lx, ly, m in layouts:
+        Ne, Nm, Te, Tm, x0, y0, E, theta, phi, primary, _ = simulate_showers(lx, ly, m, mode="train", rng=rng)
 
         #Normalize the Labels:
         E_norm, theta_norm, sin, cos = NormalizeLabels(E, theta, phi)
-        x0 = x0 / 5000 #[km]
-        y0 = y0 / 5000 #[km]
-        shower_value = shower_converter(shower_type)
+        pos = torch.stack((torch.as_tensor(lx, dtype=torch.float32),
+                           torch.as_tensor(ly, dtype=torch.float32)), dim=1).expand(m, -1, -1)
+        inputs.append(torch.cat((pos, torch.stack((Ne, Nm, Te, Tm), dim=2)), dim=2))
+        labels.append(torch.stack((x0 / 5000, y0 / 5000, E_norm, theta_norm, sin, cos, primary), dim=1))
 
-        input_vector = np.column_stack((x, y, Ne, Nm, Te, Tm))
-
-        inputs[i] = torch.tensor(input_vector, dtype = torch.float32)
-        labels[i] = torch.tensor([x0, y0, E_norm, theta_norm, sin, cos, shower_value], dtype = torch.float32)
-
-    return inputs, labels
+    return torch.cat(inputs), torch.cat(labels)
 
 
 def _generate(job):
@@ -102,15 +100,14 @@ def generate_parallel(n, seed, name, pool, chunk = 1000):
 
 def plot_example_layouts(path, seed, k=9):
     """Draw the first k layouts of the training chunk with this seed."""
-    rng = np.random.default_rng(seed)
+    rng = np.random.default_rng([seed, 1])
     fig, axes = plt.subplots(3, 3, figsize=(9, 9), sharex=True, sharey=True)
     lim = 1.05 * config.RANDOM_LAYOUT_RADIUS / 1000
     for ax in axes.flat:
         lx, ly = sample_layout(rng)
-        ax.add_patch(patches.Rectangle((-1, -1), 2, 2, color="lightblue", alpha=0.4, lw=0))
         ax.scatter(lx / 1000, ly / 1000, s=8, color="#d62728")
         ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect("equal")
-    fig.suptitle(f"First {k} training layouts ({args.layouts}); blue: shower cores")
+    fig.suptitle(f"First {k} training layouts ({args.layouts})")
     fig.supxlabel("x (km)"); fig.supylabel("y (km)")
     fig.savefig(path, dpi=100); plt.close(fig)
 

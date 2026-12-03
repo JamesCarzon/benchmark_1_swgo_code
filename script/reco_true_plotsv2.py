@@ -18,7 +18,7 @@ from matplotlib import colors
 from matplotlib.colors import LogNorm
 from matplotlib.colors import Normalize
 from torch.utils.data import TensorDataset, DataLoader
-from functions import shower_identification, Layouts, GenerateShowers, Reconstruction, DenormalizeLabels
+from functions import shower_identification, Layouts, simulate_showers, Reconstruction, DenormalizeLabels
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--model_path',type=str)
@@ -54,11 +54,14 @@ Type_r = []
 Type_p = []
 
 with torch.no_grad():
+    Ne_all, Nm_all, Te_all, Tm_all, x0_all, y0_all, E_all, th_all, ph_all, proton_all, _ = \
+        simulate_showers(x, y, 3000, mode="train")
     for i in range(3000):
-        Ne, Nm, Te, Tm, x0, y0, E, th, ph, shower_type = GenerateShowers(x, y)
+        x0, y0, E, th, ph = x0_all[i], y0_all[i], E_all[i], th_all[i], ph_all[i]
+        shower_type = "h" if proton_all[i] > 0.5 else "g"
 
         X = torch.tensor(
-            np.column_stack((x, y, Ne, Nm, Te, Tm)),
+            np.column_stack((x, y, Ne_all[i], Nm_all[i], Te_all[i], Tm_all[i])),
             dtype=torch.float32
         ).view(1, -1)
 

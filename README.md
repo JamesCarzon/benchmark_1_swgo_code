@@ -11,8 +11,12 @@ down on the ground. SWGO is a field of detectors that catches some of these part
 and works out what started the shower. We want to know **where to put the detectors**
 so that they learn as much as possible about each shower.
 
-Our reference for how everything works is the SWGOLO code (SWGOLO `script_version/`,
-commit `35bc793`), copied into `src/` and `script/`. The figures below are
+The pipeline (network, training, utilities and optimizer) is adapted from the SWGOLO
+code (SWGOLO `script_version/`, commit `35bc793`) and lives in `src/` and `script/`.
+Showers come from Federico Nardi's shower surrogate (SWGOLO branch
+`feature/benchmark_v2`, commit `0c7dca7`, `src/swgo_surrogate.py`): a differentiable
+PyTorch translation of `swgolo199SA.cpp`. Its formulas, validation and known differences
+from the C++ are in [docs/model_notes.md](docs/model_notes.md). The figures below are
 from Dorigo et al., [arXiv:2310.01857](https://arxiv.org/abs/2310.01857), unless they
 say otherwise.
 
@@ -34,21 +38,25 @@ curve shows how many particles land per square metre at each distance from the c
 of the shower. Lots land near the middle and very few land far away. Bigger showers make
 more particles everywhere. The black points come from detailed simulations. The red
 line is the simple recipe our code uses instead, with numbers stored in
-`Fit_Photon_10_pars.txt` and `Fit_Proton_2_pars.txt`. We only use showers that come in
-close to straight down (tilted at most 15°), which is the group shown here.
+`Fit_Photon_10_pars.txt` and `Fit_Proton_2_pars.txt`. Showers come in tilted by up
+to 65° (uniform in cos θ); the panels show the near-vertical group. Each unit counts a
+random (Poisson) number of particles around the curve's expected value, plus a small
+background, and records their average arrival time.
 
 ### 3. What the array looks like from the sky
 
 ![A single detector unit made of 19 tanks](docs/figures/macro_units.png)
 
-A detector *unit* is a cluster of water tanks. We use the 19-tank cluster (bottom
-left), about 17 m across, and treat it as one detector.
+A detector *unit* is a water tank or a cluster of tanks. Dorigo et al. used the
+19-tank cluster (bottom left), about 17 m across. We now use a single tank of radius
+1.91 m (SWGO's A1 tank, the surrogate's default), set by `unit_radius_m` in `config.ini`.
 
 ![The two 90-unit layouts, seen from above](docs/figures/arrays_from_above.png)
 
 *Drawn from our own layout files.* There are **90 units**. Each red dot is one unit. Units
-may not sit closer than about 17 m. The blue box is where pretend showers land in our
-simulations. Left: the tidy rings the computer learns on. Right: the spread-out layout
+may not sit closer than 2 × `unit_radius_m`. The blue box is where pretend showers landed
+in the earlier simulations; now shower centres land anywhere within 2 km of some unit,
+so the landing region follows the layout. Left: the tidy rings the computer learns on. Right: the spread-out layout
 the optimizer starts from (`Layout_1000.txt`).
 
 ### 4. Guessing what happened
@@ -70,7 +78,7 @@ scores. Higher is better.
 
 | Score | The question it asks | How it is counted |
 |---|---|---|
-| **Seen** | How many showers did the array notice? | A shower counts as *seen* when at least 3 units each catch 5 or more particles. Seen = √(number of showers seen), adjusted for how much ground the pretend showers covered. |
+| **Seen** | How many showers did the array notice? | A shower counts as *seen* when at least 3 units each catch 5 or more particles. Seen = √(number of showers seen), adjusted for the area of the region the pretend showers landed in. |
 | **Energy** | How close is the energy guess? | Each seen shower adds 1 ÷ (energy miss² + a small number). A near-perfect guess adds a lot; a bad guess adds almost nothing. |
 | **Direction** | How close is the direction guess? | The same, using how far off the tilt guess is. |
 

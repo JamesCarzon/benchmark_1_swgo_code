@@ -1,7 +1,7 @@
 """Compare reconstruction networks on the same showers over a set of layouts.
 
 For every test layout, simulates the same showers (the networks' training distribution:
-gamma and proton 1:1, energy uniform in 0.1-10 PeV, cores within +-1 km) and
+gamma and proton 1:1, energy log-uniform in 0.1-10 PeV, cores within 2 km of a unit) and
 reconstructs them with each network. One row per layout:
 
     layout map | pointing error vs energy | energy error vs energy
@@ -46,7 +46,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from evaluate import (E_EDGES, CORE_HALF_WIDTH_KM, simulate, load_model, reconstruct,
+from evaluate import (log_if_data, E_EDGES, simulate, load_model, reconstruct,
                              summarize, errorbars, final_state)
 from functions import Layouts
 from layouts import random_disk_layout
@@ -86,9 +86,6 @@ def plot(rows, path):
     offsets = np.linspace(-0.12, 0.12, n) if n > 1 else [0.0]
     for (a0, a1, a2), row in zip(axs, rows):
         lay = row["layout"] / 1000
-        h = CORE_HALF_WIDTH_KM
-        a0.add_patch(plt.Rectangle((-h, -h), 2 * h, 2 * h, color="#9ecae1", alpha=0.3, lw=0,
-                                   label="evaluation shower cores"))
         a0.scatter(lay[:, 0], lay[:, 1], s=10, color="k", zorder=3, label="units")
         lim = max(2.2, np.abs(lay).max() * 1.05)
         a0.set_xlim(-lim, lim); a0.set_ylim(-lim, lim); a0.set_aspect("equal")
@@ -97,8 +94,8 @@ def plot(rows, path):
         for m, c, off in zip(args.models, COLORS, offsets):
             errorbars(a1, row["summary"][m], "pointing_deg", c, m, off)
             errorbars(a2, row["summary"][m], "energy_rel", c, m, off)
-        a1.set_yscale("log"); a1.set_xlabel("true energy (PeV)"); a1.set_ylabel("median pointing error (deg)")
-        a2.set_yscale("log"); a2.set_xlabel("true energy (PeV)"); a2.set_ylabel("median |energy miss| / energy")
+        log_if_data(a1); a1.set_xlabel("true energy (PeV)"); a1.set_ylabel("median pointing error (deg)")
+        log_if_data(a2); a2.set_xlabel("true energy (PeV)"); a2.set_ylabel("median |energy miss| / energy")
         a1.legend(fontsize=8); a2.legend(fontsize=8)
     axs[0, 1].set_title("Pointing error (gammas)\n" + axs[0, 1].get_title())
     axs[0, 2].set_title("Energy error (gammas)\n" + axs[0, 2].get_title())

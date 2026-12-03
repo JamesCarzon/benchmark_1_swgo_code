@@ -24,8 +24,6 @@ config.start_log(f"optimization_{set_name}")  # stdout -> log dir, stderr (error
 
 import time
 import sys
-import functions
-functions.SWGOopt = True
 from functions import *
 t0 = time.time()
 print(f"network fine-tuning every 5 steps: {'off' if args.no_finetune else 'on'}")
@@ -112,29 +110,15 @@ for epoch in range(num_epoch, num_epoch + config.STEPS_PER_CALL):
         torch.manual_seed(args.seed + epoch)
     x1, y1 = xy_module()
 
-    #Batch Generation:
-    Ne_list = []
-    Nm_list = []
-    Te_list = []
-    Tm_list = []
-    labels_batch = torch.zeros((Nbatch, 5))
-
-    for i in range(Nbatch):
-        Ne, Nm, Te, Tm, x0, y0, E, theta, phi, shower_type = GenerateShowers(x1, y1)
-
-        Ne_list.append(Ne)
-        Nm_list.append(Nm)
-        Te_list.append(Te)
-        Tm_list.append(Tm)
-        labels_batch[i] = torch.tensor([x0, y0, E, theta, phi], dtype = torch.float32)
+    #Batch Generation: counts and times carry the layout gradient of their expectations
+    Ne, Nm, Te, Tm, x0, y0, E, theta, phi, primary, core_area = simulate_showers(
+        x1, y1, Nbatch, mode = "opt", differentiable = True)
+    labels_batch = torch.stack((x0, y0, E, theta, phi), dim = 1)
 
     x = x1.unsqueeze(0).repeat(Nbatch, 1)
     y = y1.unsqueeze(0).repeat(Nbatch, 1)
 
-    events_ne_batch = torch.stack(Ne_list).squeeze(-1)  # shape: (Nbatch, Nunits)
-    events_nm_batch = torch.stack(Nm_list).squeeze(-1)
-    events_te_batch = torch.stack(Te_list).squeeze(-1)
-    events_tm_batch = torch.stack(Tm_list).squeeze(-1)
+    events_ne_batch, events_nm_batch, events_te_batch, events_tm_batch = Ne, Nm, Te, Tm  # (Nbatch, Nunits)
 
     events_batch = torch.stack((x, y, events_ne_batch, events_nm_batch, events_te_batch, events_tm_batch), dim = 2)
 
@@ -149,8 +133,7 @@ for epoch in range(num_epoch, num_epoch + config.STEPS_PER_CALL):
 
     #Compute the reconstructability score for each event:
     r_score = reconstructability(events_batch[:, :, 2])
-    density = Nbatch / ((labels_batch[:, 0].max() - labels_batch[:, 0].min()) *
-                        (labels_batch[:, 1].max() - labels_batch[:, 1].min()))
+    density = torch.tensor(Nbatch / core_area)  # showers per m^2 of the core region
 
     #Compute Utility:
     U = 1e-2 * U_TH(preds_th, labels_batch[:, 3], r_score) + U_E(preds_e, labels_batch[:, 2], r_score) + U_PR(r_score) / torch.sqrt(density)
@@ -190,25 +173,18 @@ for epoch in range(num_epoch, num_epoch + config.STEPS_PER_CALL):
     if not args.no_finetune and (epoch + 1) % 5 == 0:
         print(f"Fine Tune at epoch {epoch + 1}")
 
-        finetune_events = torch.zeros((Nfinetune, Nunits, 6))
-        finetune_trues = torch.zeros((Nfinetune, 7))
 
         with torch.no_grad():
             x2, y2 = xy_module()
             x = x2.detach()
             y = y2.detach()
 
-            #Generate events to fine tune the network
-            for i in range(Nfinetune):
-                Ne, Nm, Te, Tm, x0, y0, E, theta, phi, shower_type = GenerateShowers(x, y)
-
-                x0 /= 5000
-                y0 /= 5000
-                E_norm, theta_norm, sin, cos = NormalizeLabels(E, theta, phi) ### why this shower generation needs normalization and previous one not?
-                shower_value = shower_converter(shower_type)
-
-                finetune_events[i] = torch.tensor(np.column_stack((x, y, Ne, Nm, Te, Tm)))
-                finetune_trues[i] = torch.tensor([x0, y0, E_norm, theta_norm, sin, cos, shower_value], dtype = torch.float32)
+            #Generate events to fine tune the network, from the optimizer's shower mix
+            Ne, Nm, Te, Tm, x0, y0, E, theta, phi, primary, _ = simulate_showers(x, y, Nfinetune, mode = "opt")
+            E_norm, theta_norm, sin, cos = NormalizeLabels(E, theta, phi)
+            pos = torch.stack((x, y), dim = 1).expand(Nfinetune, -1, -1)
+            finetune_events = torch.cat((pos, torch.stack((Ne, Nm, Te, Tm), dim = 2)), dim = 2)
+            finetune_trues = torch.stack((x0 / 5000, y0 / 5000, E_norm, theta_norm, sin, cos, primary), dim = 1)
 
         ReconstructionNN = model
         ReconstructionNN.train()

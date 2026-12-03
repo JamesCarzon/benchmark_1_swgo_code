@@ -1,11 +1,11 @@
 """Shared evaluation helpers: simulate showers on a layout, reconstruct them with a
 network, and summarize pointing and energy resolution per energy bin.
 
-By default, evaluation showers follow the networks' training distribution
-(``SWGOopt=False``): gamma and proton 1:1, energy uniform in 0.1-10 PeV, cores within
-+-1 km, polar angle <= 15 deg. ``simulate(..., opt=True)`` uses the optimizer's shower
-mix instead (``SWGOopt=True``: energy ~ E^-2.7 in 0.1-10 PeV, cores within +-3 km).
-Importing this module sets ``swgolo.functions.SWGOopt = False``.
+Showers come from ``functions.simulate_showers``. By default they follow the networks'
+training distribution (``mode="train"``: gamma and proton 1:1, energy log-uniform in
+0.1-10 PeV); ``simulate(..., opt=True)`` uses the optimizer's shower mix instead
+(``mode="opt"``: gamma and proton 1:1, energy ~ E^-2.7). In both, zenith angles reach
+65 deg and cores fall within 2 km of some unit, so the core region depends on the layout.
 """
 
 import re
@@ -13,13 +13,10 @@ import re
 import numpy as np
 import torch
 
-import functions
-functions.SWGOopt = False  # evaluate on the network's training distribution
-from functions import (GenerateShowers, Nunits, DenormalizeLabels,
-                              reconstructability, U_PR, U_E, U_TH)
+from functions import (simulate_showers, Nunits, DenormalizeLabels,
+                       reconstructability, U_PR, U_E, U_TH)
 
 E_EDGES = np.linspace(0.1, 10.0, 11)  # 10 energy bins [PeV]
-CORE_HALF_WIDTH_KM = 1.0              # cores of evaluation showers (training distribution)
 E_EDGES_LOG = np.geomspace(0.1, 10.0, 9)  # 8 log-spaced energy bins [PeV], for the optimizer's mix
 
 
@@ -28,26 +25,22 @@ E_EDGES_LOG = np.geomspace(0.1, 10.0, 9)  # 8 log-spaced energy bins [PeV], for 
 def _simulate(job):
     """Simulate n showers on layout (x, y) with a fixed seed; return arrays."""
     n, seed, x, y, opt = job
-    functions.SWGOopt = opt  # this runs in a worker process
-    torch.set_num_threads(1)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    x = torch.tensor(x, dtype=torch.float32)
-    y = torch.tensor(y, dtype=torch.float32)
-    events = np.zeros((n, Nunits, 6), dtype=np.float32)
-    truth = np.zeros((n, 6), dtype=np.float32)  # x0, y0, E, theta, phi, is_proton
+    torch.set_num_threads(1)  # this runs in a worker process
     with torch.no_grad():
-        for i in range(n):
-            Ne, Nm, Te, Tm, x0, y0, E, th, ph, kind = GenerateShowers(x, y)
-            events[i] = np.column_stack((x, y, Ne, Nm, Te, Tm))
-            truth[i] = [x0.item(), y0.item(), E.item(), th.item(), ph.item(), kind == "h"]
+        Ne, Nm, Te, Tm, x0, y0, E, th, ph, proton, area = simulate_showers(
+            x, y, n, mode="opt" if opt else "train", rng=np.random.default_rng(seed))
+    pos = np.broadcast_to(np.column_stack((x, y)), (n, len(x), 2))
+    events = np.concatenate((pos, torch.stack((Ne, Nm, Te, Tm), dim=2).numpy()), axis=2).astype(np.float32)
+    # x0, y0, E, theta, phi, is_proton, area [m^2] of the region the cores were drawn in
+    truth = np.column_stack((x0, y0, E, th, ph, proton, np.full(n, area))).astype(np.float32)
     return events, truth
 
 
 def simulate(layout, pool, n_showers, seed, chunk=250, opt=False):
     """Simulate n_showers showers on layout (an (N, 2) array, metres) on a process pool.
     Chunk k uses seed + k, so with equal n_showers and seed every layout sees the same
-    showers. opt=True uses the optimizer's shower mix (SWGOopt)."""
+    primaries, energies and directions (the cores depend on the layout).
+    opt=True uses the optimizer's shower mix."""
     sizes = [chunk] * (n_showers // chunk) + ([n_showers % chunk] if n_showers % chunk else [])
     jobs = [(n, seed + k, layout[:, 0], layout[:, 1], opt) for k, n in enumerate(sizes)]
     parts = pool.map(_simulate, jobs)
@@ -73,7 +66,8 @@ def reconstruct(model, events, truth, batch=2000):
     cos_psi = (np.sin(th) * np.sin(th_hat) * np.cos(ph - ph_hat) + np.cos(th) * np.cos(th_hat))
     psi = np.degrees(np.arccos(np.clip(cos_psi, -1.0, 1.0)))
     return {"E": E, "E_hat": E_hat.numpy(), "theta": th, "theta_hat": th_hat, "psi": psi,
-            "r": r.numpy(), "gamma": truth[:, 5] == 0, "x0": truth[:, 0], "y0": truth[:, 1]}
+            "r": r.numpy(), "gamma": truth[:, 5] == 0, "x0": truth[:, 0], "y0": truth[:, 1],
+            "area": truth[:, 6]}
 
 
 def binned(values, E, rng, n_boot=200, edges=E_EDGES):
@@ -111,6 +105,17 @@ def errorbars(ax, summary, key, color, label, offset, edges=E_EDGES, **kw):
     ax.errorbar(centres + offset, med, yerr=[med - lo, hi - med], xerr=0.5 * np.diff(edges), **style)
 
 
+def log_if_data(ax):
+    """Log y axis, unless the panel has no positive values (e.g. too few seen gammas
+    per energy bin), which matplotlib cannot log-scale."""
+    ys = [np.asarray(l.get_ydata(), float) for l in ax.get_lines()]
+    if any((y[np.isfinite(y)] > 0).any() for y in ys):
+        ax.set_yscale("log")
+    else:
+        ax.text(0.5, 0.5, "too few seen gammas per energy bin", ha="center", va="center",
+                transform=ax.transAxes, fontsize=8, color="0.4")
+
+
 # ---------------------------------------------------------------- score on test showers
 
 SCORE_PARTS = ("seen", "energy", "direction")
@@ -119,11 +124,12 @@ SCORE_PARTS = ("seen", "energy", "direction")
 def score(rec, idx=None):
     """The optimizer's score on a set of showers, computed exactly as optimization.py
     does: total = U_PR / sqrt(density) + U_E + 1e-2 * U_TH, where density is the number
-    of showers over the area spanned by their cores. idx selects (resamples) showers."""
+    of showers over the area of the region their cores were drawn in. idx selects
+    (resamples) showers."""
     idx = slice(None) if idx is None else idx
-    t = {k: torch.as_tensor(np.asarray(rec[k])[idx]) for k in ("r", "E", "E_hat", "theta", "theta_hat", "x0", "y0")}
+    t = {k: torch.as_tensor(np.asarray(rec[k])[idx]) for k in ("r", "E", "E_hat", "theta", "theta_hat", "area")}
     n = len(t["r"])
-    density = n / ((t["x0"].max() - t["x0"].min()) * (t["y0"].max() - t["y0"].min()))
+    density = n / t["area"].double().mean()
     parts = {"seen": (U_PR(t["r"]) / torch.sqrt(density)).item(),
              "energy": U_E(t["E_hat"], t["E"], t["r"]).item(),
              "direction": (1e-2 * U_TH(t["theta_hat"], t["theta"], t["r"])).item()}

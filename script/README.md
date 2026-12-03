@@ -1,7 +1,36 @@
 # SWGOLO NN pipeline
 
-Adapted from SWGOLO `script_version/` (commit `35bc793`). The physics, network and
-training code are unchanged; only I/O was changed:
+Adapted from SWGOLO `script_version/` (commit `35bc793`). The network and training
+code are unchanged. The shower simulator is not: `GenerateShowers` and its helpers were
+replaced by `functions.simulate_showers`, built on Federico Nardi's `SWGOShowerSurrogate`
+(SWGOLO `feature/benchmark_v2` @ `0c7dca7`, vendored as `src/swgo_surrogate.py` and
+`src/core_region.py`, with its tests in `tests/`). Compared with `35bc793`:
+
+- Showers are simulated in batches (one call per layout) instead of one at a time.
+- Zenith angles reach 65° (uniform in cos θ) instead of 15°; `NormalizeLabels` scales
+  θ by 65°.
+- Counts are Poisson around the surrogate's expected counts instead of 5% Gaussian
+  smearing, and arrival times follow the surrogate's timing model. A unit that sees
+  nothing gets time 0 in the network input, as before.
+- A unit is one tank of radius `unit_radius_m` (default 1.91 m) instead of the 19-tank
+  cluster (8.28 m); this also sets the minimum spacing.
+- Shower cores fall uniformly in the union of 2 km disks around the units
+  (`core_region.sample_union_disks`) instead of a fixed ±1 km (training) or ±3 km
+  (optimization) square. The optimizer's "seen" term divides by that region's area.
+- Training showers: gamma and proton 1:1, energy log-uniform in 0.1-10 PeV. The
+  optimizer and its fine-tuning keep SWGOLO's E^-2.7 spectrum and, as upstream did in
+  practice, a 1:1 gamma:proton mix (upstream's `hg_dist`, 1e-4 gammas, was computed but
+  never used).
+- Poisson counts carry no gradient, so `optimization.py` uses a straight-through
+  estimator: counts and times keep their sampled values but are differentiated as their
+  expectations with respect to the unit positions.
+- Datasets and networks made with the earlier simulator (output `subdir = swgolo`) do
+  not match this one; new outputs go to `subdir = benchmark_v2`.
+
+`script/generate_dataset.py` is the surrogate's own stand-alone dataset generator (any
+layout as a CSV, `.npz` output); it reads the fit tables from `config.ini`.
+
+The I/O changes from upstream:
 
 - `functions.py` (now `src/functions.py`) reads the fit tables named in `config.ini`
   instead of a hard-coded directory, and takes `n_events`/`n_validation` from it.
@@ -78,7 +107,7 @@ centre, pointing and energy error vs energy for gammas the array sees, and the s
 during optimization. It can be run while an optimization is still going.
 
 With `RUN_PREFIX` (suite mode), `report.py --suite` judges every run on one held-out set
-of 20k test showers from the optimizer's own mix (energy ~ E^-2.7, cores within ±3 km;
+of 20k test showers from the optimizer's own mix (energy ~ E^-2.7, cores within 2 km of a unit;
 seed 7·10^8, used by nothing else). For each run, the start and final layouts are
 reconstructed with that run's network, which is held fixed during the run. The
 optimizer's score (seen + energy + direction/100) is then computed on the test showers,
@@ -99,5 +128,14 @@ To run a script by hand, put `src/` on `PYTHONPATH`:
 PYTHONPATH=src python script/optimization.py --model_path <model.pth>
 ```
 
-At the default sizes, `data` takes about 20 min on 16 processes (`n_workers`; about 43 ms
-per shower per process). Datasets are reproducible from `seed`.
+The surrogate's tests (formulas against 80 C++ reference values, gradients, timing,
+core sampling):
+
+```sh
+PYTHONPATH=src python tests/demo_and_tests.py
+PYTHONPATH=src python tests/test_core_region.py
+```
+
+With the batched simulator, `data` takes seconds at the default sizes for the ring
+layouts (a 2,500-shower test took 0.12 s on 4 processes); `--layouts disk` simulates one
+shower per call and is slower. Datasets are reproducible from `seed`.

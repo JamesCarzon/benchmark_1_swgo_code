@@ -9,7 +9,7 @@ showers. One row per run:
 Starting positions are red, final positions green.
 
 Evaluation showers follow the training distribution of the network (gamma and proton
-1:1, energy uniform in 0.1-10 PeV, cores within +-1 km, polar angle <= 15 deg). Only gamma
+1:1, energy log-uniform in 0.1-10 PeV, cores within 2 km of a unit, zenith <= 65 deg). Only gamma
 showers the array sees (reconstructability > 0.5) enter the resolution panels.
 
 Usage:
@@ -19,7 +19,7 @@ Usage:
 
 Suite mode (--suite PREFIX --nets ... --starts ...) judges the runs PREFIX_<net>_<start>,
 each optimized with its network held fixed, on one held-out set of test showers from the
-optimizer's own mix (energy ~ E^-2.7, cores within +-3 km). For every run, start and final
+optimizer's own mix (energy ~ E^-2.7, cores within 2 km of a unit). For every run, start and final
 layouts are reconstructed with that run's network, and the optimizer's score (seen +
 energy + direction) is computed on the test showers, with a paired bootstrap interval for
 the change. One row per starting layout:
@@ -76,7 +76,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from evaluate import (E_EDGES, E_EDGES_LOG, CORE_HALF_WIDTH_KM, SCORE_PARTS, simulate,
+from evaluate import (log_if_data, E_EDGES, E_EDGES_LOG, SCORE_PARTS, simulate,
                              load_model, reconstruct, summarize, errorbars, final_state,
                              score_change)
 from layouts import start_layout_path
@@ -91,9 +91,6 @@ def plot(rows, path):
     for ax_row, row in zip(axs, rows):
         a0, a1, a2, a3, a4 = ax_row
         ini, fin = row["initial_layout"] / 1000, row["final_layout"] / 1000
-        h = CORE_HALF_WIDTH_KM
-        a0.add_patch(plt.Rectangle((-h, -h), 2 * h, 2 * h, color="#9ecae1", alpha=0.3, lw=0,
-                                   label="evaluation shower cores"))
         a0.plot(np.c_[ini[:, 0], fin[:, 0]].T, np.c_[ini[:, 1], fin[:, 1]].T, color="0.6", lw=0.6)
         a0.scatter(ini[:, 0], ini[:, 1], s=28, color=RED, label="start", zorder=3)
         a0.scatter(fin[:, 0], fin[:, 1], s=10, color=GREEN, label=f"final (step {row['step']})", zorder=4)
@@ -109,12 +106,12 @@ def plot(rows, path):
 
         errorbars(a2, row["start"], "pointing_deg", RED, "start", -0.08)
         errorbars(a2, row["final"], "pointing_deg", GREEN, "final", 0.08)
-        a2.set_yscale("log"); a2.set_xlabel("true energy (PeV)"); a2.set_ylabel("median pointing error (deg)")
+        log_if_data(a2); a2.set_xlabel("true energy (PeV)"); a2.set_ylabel("median pointing error (deg)")
         a2.legend(fontsize=8)
 
         errorbars(a3, row["start"], "energy_rel", RED, "start", -0.08)
         errorbars(a3, row["final"], "energy_rel", GREEN, "final", 0.08)
-        a3.set_yscale("log"); a3.set_xlabel("true energy (PeV)"); a3.set_ylabel("median |energy miss| / energy")
+        log_if_data(a3); a3.set_xlabel("true energy (PeV)"); a3.set_ylabel("median |energy miss| / energy")
         a3.legend(fontsize=8)
 
         u = row["utility"]
@@ -188,9 +185,6 @@ def plot_suite(cells, path):
     fig, axs = plt.subplots(len(starts), 5, figsize=(26, 4.8 * len(starts)), squeeze=False)
     for (a0, a1, a2, a3, a4), start in zip(axs, starts):
         ini = cells[(nets[0], start)]["initial_layout"] / 1000
-        h = 3.0
-        a0.add_patch(plt.Rectangle((-h, -h), 2 * h, 2 * h, fill=False, ls=":", color="0.5",
-                                   label="test shower cores"))
         a0.scatter(ini[:, 0], ini[:, 1], s=40, color=RED, label="start", zorder=3)
         for net, c in zip(nets, NET_COLORS):
             fin = cells[(net, start)]["final_layout"] / 1000
@@ -227,7 +221,7 @@ def plot_suite(cells, path):
                           mfc="white", ls="none", alpha=0.7)
                 errorbars(ax, cell["final_res"], key, c, net, 0, edges=E_EDGES_LOG)
         for ax, lab in ((a3, "median pointing error (deg)"), (a4, "median |energy miss| / energy")):
-            ax.set_xscale("log"); ax.set_yscale("log"); ax.set_xlabel("true energy (PeV)"); ax.set_ylabel(lab)
+            ax.set_xscale("log"); log_if_data(ax); ax.set_xlabel("true energy (PeV)"); ax.set_ylabel(lab)
             ax.legend(fontsize=7, title="open: start, filled: final", title_fontsize=7)
 
     for ax, title in zip(axs[0], ["Layouts (red: start)", "Score during optimization",

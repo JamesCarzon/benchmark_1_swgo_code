@@ -25,9 +25,10 @@ that run them live in `script/dsbo/`.
        surrogate is learnable before steps 13-14.
 4. [ ] **Reproducibility.** Seeds in `config.ini` and replayable shower sets, so that
        runs can be compared at equal randomness.
-5. [ ] **Batched GPU simulator.** Vectorize the SWGOLO shower simulation over showers
-       and units in torch, running on CPU or GPU, and check that it matches
-       `functions` in distribution.
+5. [~] **Batched GPU simulator.** The shower simulation is now Federico Nardi's
+       `SWGOShowerSurrogate` (`src/swgo_surrogate.py`), batched over showers and units
+       in torch and validated against the C++ (`tests/`). Remaining: run the pipeline's
+       simulation on GPU.
 6. [ ] **GPU training.** Train and fine-tune the reconstruction network on GPU with the
        batched simulator, and check that its resolutions match the baseline.
 7. [ ] **Design space.** Declare the 90 unit positions as a dsbo `ParameterSpace`, with

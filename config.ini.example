@@ -28,7 +28,11 @@ proton_fit = shower_parameterization/Fit_Proton_2_pars.txt
 # Layout_rings.txt is the compact ring layout the network is trained on.
 initial_layout = layouts/swgolo_nn/Layout_rings.txt
 # Output subdirectory under ${paths:data}, ${paths:results}, ${paths:log} and ${paths:err}.
-subdir = swgolo
+# (swgolo/ holds the runs made with the earlier SWGOLO script_version simulator.)
+subdir = benchmark_v2
+# Radius [m] of one detector unit (a single tank); sets its area and the minimum spacing
+# 2 x unit_radius_m. 1.91 m is SWGO's A1 tank, the surrogate's default.
+unit_radius_m = 1.91
 
 # Run sizes (defaults match SWGOLO script_version @ 35bc793).
 n_events = 200000
