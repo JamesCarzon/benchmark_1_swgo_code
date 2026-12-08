@@ -1,0 +1,5 @@
+made: 2026-12-03 15:01:28 CET on login01
+generator: github.com/tdorigo/SWGOLO branch feature/benchmark_v2 commit 0c7dca75c2f217f286b8452b317c3b3637effd09
+command: python make_working_points.py OUTDIR --repo <SWGOLO_benchmark_v2> --start 0 --count 100 --seed 2026 --check
+versions: python 3.11.3 numpy 1.25.1 pandas 2.0.3 torch 2.1.2
+script: make_working_points.py sha256 ae52bca72d223b2c0d243be1dd5d36c17f542588e49afc45047ddd617a9e07f2
